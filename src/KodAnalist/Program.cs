@@ -81,6 +81,10 @@ builder.Services.AddSingleton<AnthropicClient>(_ =>
 });
 builder.Services.AddSingleton<AnalystAgent>();
 builder.Services.AddSingleton<AskJobStore>();
+// Analiz dokümanları (/docs): Cosmos bağlantısı katalogla ortak, kapsayıcı ayrı.
+builder.Services.AddSingleton(builder.Configuration.GetSection("Documents").Get<DocumentOptions>() ?? new DocumentOptions());
+builder.Services.AddSingleton<DocumentStore>();
+builder.Services.AddSingleton<DocumentAgent>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<AskJobStore>());
 
 // Giriş: "Ldap" ayarı doluysa e-posta + şifre (Active Directory), "AzureAd" doluysa Microsoft Entra ID; ikisi de boşsa kapalı.
@@ -405,6 +409,8 @@ app.MapGet("/api/ask/{id}/stream", async (string id, int? after, AskJobStore job
     }
     await AskJobStore.StreamAsync(job, after ?? 0, http);
 });
+
+app.MapDocumentEndpoints(authSettings);
 
 app.Run();
 

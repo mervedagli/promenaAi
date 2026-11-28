@@ -1,0 +1,651 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dokümanlar · Promena Rehberi</title>
+  <link rel="icon" type="image/png" href="img/favicon.png">
+  <script>
+    // Ana ekrandaki tema seçimi burada da geçerli (sayfa çizilmeden uygulanır).
+    try {
+      const t = localStorage.getItem("kodAnalistTheme");
+      if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+    } catch { /* sistem teması */ }
+  </script>
+  <script src="lib/marked.min.js"></script>
+  <script src="lib/purify.min.js"></script>
+  <style>
+    :root {
+      --bg: #f6f7f9; --panel: #ffffff; --text: #1d2330; --muted: #667085;
+      --border: #e3e6eb; --accent: #2f5bd3; --accent-text: #ffffff;
+      --code-bg: #f1f3f6; --error: #b42318; --error-bg: #fef3f2;
+      --ok: #067647; --warn: #b54708;
+      color-scheme: light;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #14171c; --panel: #1c2027; --text: #e6e8ec; --muted: #98a2b3;
+        --border: #2c323c; --accent: #6b8ff0; --accent-text: #0d1117;
+        --code-bg: #252a33; --error: #fda29b; --error-bg: #3a1a17;
+        --ok: #75e0a7; --warn: #fdb022;
+        color-scheme: dark;
+      }
+    }
+    :root[data-theme="dark"] {
+      --bg: #14171c; --panel: #1c2027; --text: #e6e8ec; --muted: #98a2b3;
+      --border: #2c323c; --accent: #6b8ff0; --accent-text: #0d1117;
+      --code-bg: #252a33; --error: #fda29b; --error-bg: #3a1a17;
+      --ok: #75e0a7; --warn: #fdb022;
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    main { max-width: 1040px; margin: 0 auto; padding: 32px 16px 64px; }
+    a { color: var(--accent); }
+
+    /* Üst bar (ana ekranla aynı) */
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
+    .brand { display: flex; align-items: center; gap: 6px; --brand-text: #3f464b; text-decoration: none; }
+    .brand h1 { margin: 0; font-weight: 500; font-size: 19px; line-height: 1; padding-top: 2px; color: var(--brand-text); }
+    .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .logo { height: 34px; width: auto; display: block; }
+    .logo-dark { display: none; }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) .logo-light { display: none; }
+      :root:not([data-theme="light"]) .logo-dark { display: block; }
+      :root:not([data-theme="light"]) .brand { --brand-text: #dbdbdf; }
+    }
+    :root[data-theme="dark"] .logo-light { display: none; }
+    :root[data-theme="dark"] .logo-dark { display: block; }
+    :root[data-theme="dark"] .brand { --brand-text: #dbdbdf; }
+    .topbar-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .top-nav { display: flex; gap: 4px; }
+    .top-nav a { padding: 5px 10px; border-radius: 8px; font-size: 13px; color: var(--muted); text-decoration: none; }
+    .top-nav a:hover { color: var(--text); background: var(--code-bg); }
+    .top-nav a[aria-current="page"] { color: var(--text); font-weight: 600; background: var(--code-bg); }
+    .user-box { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+    .user-box[hidden] { display: none; }
+    .user-box .avatar { width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--accent); color: var(--accent-text); font-weight: 600; font-size: 12px; }
+    .user-box .name { color: var(--text); font-weight: 500; }
+    .user-box a { color: var(--muted); }
+    .theme-switch { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--panel); }
+    .theme-switch button { background: transparent; color: var(--muted); border: 0; padding: 5px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+    .theme-switch button + button { border-left: 1px solid var(--border); }
+    .theme-switch button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); font-weight: 600; }
+
+    .page-head { margin: 22px 0 16px; }
+    .page-head h2 { font-size: 22px; margin: 0 0 4px; }
+    .page-head p { color: var(--muted); margin: 0; }
+    main { max-width: 1180px; }
+    [hidden] { display: none !important; }
+    .layout { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 16px; align-items: start; }
+    @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+    .panel + .panel { margin-top: 12px; }
+    .panel h3 { font-size: 14px; margin: 0 0 10px; }
+    label.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+    input, select, textarea { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; font-size: 14px; width: 100%; }
+    input[type="file"] { padding: 6px; }
+    textarea { resize: vertical; min-height: 70px; line-height: 1.5; }
+    input:focus, select:focus, textarea:focus { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 0; }
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .btn { display: inline-flex; align-items: center; gap: 6px; background: var(--accent); color: var(--accent-text); border: 0; border-radius: 8px; padding: 8px 16px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+    .btn:disabled { opacity: .5; cursor: default; }
+    .btn.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+    button.link { background: none; border: 0; color: var(--accent); font: inherit; font-size: 13px; cursor: pointer; padding: 0; }
+    button.link.danger { color: var(--error); }
+    .hint { font-size: 12.5px; color: var(--muted); margin: 6px 0 0; }
+    .msg { font-size: 13px; margin-top: 8px; }
+    .msg.error { color: var(--error); }
+    .msg.ok { color: var(--ok); }
+
+    /* Doküman listesi */
+    .doc-list { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; max-height: 52vh; overflow-y: auto; }
+    .doc { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
+    .doc.selected { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+    .doc input { width: 16px; height: 16px; margin-top: 3px; }
+    .doc .t { font-weight: 600; font-size: 14px; word-break: break-word; cursor: pointer; }
+    .doc .m { font-size: 12px; color: var(--muted); }
+    .doc .acts { display: flex; gap: 12px; margin-top: 3px; }
+    .doc .acts a.link { font-size: 13px; text-decoration: none; }
+    .meter { margin-top: 10px; font-size: 12.5px; color: var(--muted); }
+    .meter-bar { height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; margin-top: 4px; }
+    .meter-bar span { display: block; height: 100%; background: var(--accent); }
+    .meter.over { color: var(--error); }
+    .meter.over .meter-bar span { background: var(--error); }
+    .empty { text-align: center; padding: 20px 12px; color: var(--muted); border: 1px dashed var(--border); border-radius: 8px; font-size: 13px; }
+    details.upload summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+    details.upload[open] summary { margin-bottom: 10px; }
+
+    /* Sohbet */
+    .chat { display: flex; flex-direction: column; gap: 12px; }
+    .turn .q { background: var(--code-bg); border-radius: 10px; padding: 10px 14px; font-weight: 600; white-space: pre-wrap; word-break: break-word; }
+    .turn .a { padding: 4px 2px 0; }
+    .turn .a h1, .turn .a h2, .turn .a h3 { line-height: 1.3; margin: 1em 0 .4em; }
+    .turn .a h1 { font-size: 19px; } .turn .a h2 { font-size: 17px; } .turn .a h3 { font-size: 15px; }
+    .turn .a code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+    .turn .a table { border-collapse: collapse; width: 100%; display: block; overflow-x: auto; }
+    .turn .a th, .turn .a td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; vertical-align: top; }
+    .turn .a blockquote { margin: 8px 0; padding: 6px 12px; border-left: 3px solid var(--warn); color: var(--muted); }
+    .turn .status { font-size: 13px; color: var(--muted); }
+    .turn .err { color: var(--error); background: var(--error-bg); border-radius: 8px; padding: 8px 12px; font-size: 14px; }
+    .turn .warn { color: var(--warn); font-size: 13px; margin-top: 6px; }
+    .turn .usage { font-size: 12px; color: var(--muted); margin-top: 8px; border-top: 1px solid var(--border); padding-top: 6px; }
+    button.cite { display: inline; font: inherit; font-size: 12px; line-height: 1.4; padding: 0 6px; margin: 0 1px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent); cursor: pointer; white-space: nowrap; vertical-align: 1px; }
+    button.cite:hover { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+    button.cite.bad { border-color: var(--error); color: var(--error); background: var(--error-bg); text-decoration: line-through; }
+    .ask-box { position: sticky; bottom: 0; background: var(--bg); padding-top: 8px; }
+    .ask-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+    .ask-actions .left { font-size: 12.5px; color: var(--muted); }
+    .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -1px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .intro { color: var(--muted); font-size: 14px; }
+    .intro ul { margin: 6px 0 0; padding-left: 20px; }
+
+    /* Bölüm görüntüleme */
+    dialog { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 64px); border: 1px solid var(--border); border-radius: 12px; padding: 0; background: var(--panel); color: var(--text); }
+    dialog::backdrop { background: rgba(0, 0, 0, .35); }
+    .dlg-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--panel); }
+    .dlg-head .sub { font-size: 12.5px; color: var(--muted); }
+    .dlg-head h3 { margin: 0; font-size: 16px; }
+    .dlg-body { padding: 6px 18px 18px; font-size: 14px; }
+    .dlg-body table { border-collapse: collapse; width: 100%; display: block; overflow-x: auto; }
+    .dlg-body th, .dlg-body td { border: 1px solid var(--border); padding: 5px 8px; text-align: left; vertical-align: top; }
+    .toc { list-style: none; padding: 0; margin: 8px 0 0; }
+    .toc li button { background: none; border: 0; color: var(--accent); font: inherit; cursor: pointer; text-align: left; padding: 3px 0; }
+    .toc li.l2 { padding-left: 16px; } .toc li.l3 { padding-left: 32px; }
+  </style>
+</head>
+<body>
+<main>
+  <div class="topbar">
+    <a class="brand" href="/" title="Soru sor">
+      <img class="logo logo-light" src="img/promena-logo.png" alt="Promena" width="106" height="34">
+      <img class="logo logo-dark" src="img/promena-logo-dark.png" alt="Promena" width="106" height="34">
+      <h1><span class="visually-hidden">Promena </span>Rehberi</h1>
+    </a>
+    <div class="topbar-right">
+      <nav class="top-nav" aria-label="Sayfalar">
+        <a href="/">Soru sor</a>
+        <a href="/rules">Onaylı kurallar</a>
+        <a href="/docs" aria-current="page">Dokümanlar</a>
+      </nav>
+      <div id="userBox" class="user-box" hidden></div>
+      <div class="theme-switch" role="group" aria-label="Tema">
+        <button type="button" data-theme-choice="system" title="İşletim sisteminin ayarını kullan">Sistem</button>
+        <button type="button" data-theme-choice="light">Açık</button>
+        <button type="button" data-theme-choice="dark">Koyu</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="page-head">
+    <h2>Analiz dokümanları</h2>
+    <p>Analiz dokümanı yükleyin, seçtiğiniz dokümanlar hakkında soru sorun. Cevaplar yalnızca dokümanlara dayanır; her bilgi kaynağıyla gösterilir.</p>
+  </div>
+
+  <div class="layout">
+    <aside>
+      <div class="panel">
+        <h3>Dokümanlar</h3>
+        <div class="row2">
+          <label class="field">İhale tipi <select id="fScope"><option value="">Tümü</option></select></label>
+          <label class="field">Konu <select id="fTopic"><option value="">Tümü</option></select></label>
+        </div>
+        <div id="docList" class="doc-list"></div>
+        <div id="meter" class="meter" hidden></div>
+      </div>
+
+      <div class="panel">
+        <details class="upload" id="uploadBox">
+          <summary>Doküman yükle</summary>
+          <form id="uploadForm">
+            <label class="field">Dosya (Word, PDF, Markdown veya metin)
+              <input type="file" id="uFile" accept=".docx,.pdf,.md,.txt" required>
+            </label>
+            <label class="field">Başlık (boşsa dokümandan alınır)
+              <input type="text" id="uTitle" maxlength="200" autocomplete="off">
+            </label>
+            <div class="row2">
+              <label class="field">İhale tipi <select id="uScope" required></select></label>
+              <label class="field">Konu <select id="uTopic" required></select></label>
+            </div>
+            <button class="btn" type="submit" id="uBtn">Yükle</button>
+            <p class="hint">Word dosyalarında Başlık 1–3 stilleri bölüm olur (3.2 gibi). PDF'te her sayfa bir bölümdür; taranmış PDF'ler desteklenmez. Yükleme model kullanmaz. Orijinal dosya da saklanır; listeden indirilebilir.</p>
+            <div id="uMsg" class="msg" aria-live="polite"></div>
+          </form>
+        </details>
+      </div>
+    </aside>
+
+    <section>
+      <div id="chat" class="chat">
+        <div class="panel intro" id="intro">
+          Soldan bir veya birkaç doküman seçip sorunuzu yazın. Örnekler:
+          <ul>
+            <li>Baz fiyat zorunlu mu, kim girer?</li>
+            <li>Tedarikçi teklif verirken hangi kontroller yapılıyor?</li>
+            <li>Bu dokümanda belirsiz veya eksik kalan noktalar neler?</li>
+          </ul>
+        </div>
+      </div>
+      <div class="ask-box">
+        <textarea id="question" placeholder="Seçili dokümanlar hakkında sorunuzu yazın… (Ctrl+Enter ile gönderilir)"></textarea>
+        <div class="ask-actions">
+          <span class="left" id="askInfo"></span>
+          <span>
+            <button type="button" class="btn secondary" id="newChatBtn" hidden>Yeni sohbet</button>
+            <button type="button" class="btn" id="askBtn">Sor</button>
+          </span>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<dialog id="dlg">
+  <div class="dlg-head">
+    <div><div class="sub" id="dlgSub"></div><h3 id="dlgTitle"></h3></div>
+    <button type="button" class="link" id="dlgClose">Kapat</button>
+  </div>
+  <div class="dlg-body" id="dlgBody"></div>
+</dialog>
+
+<script>
+  // Oturum süresi dolarsa giriş ekranına dön.
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = async (...args) => { const r = await nativeFetch(...args); if (r.status === 401) location.href = "/login"; return r; };
+
+  const el = (id) => document.getElementById(id);
+  function escapeHtml(s) { const d = document.createElement("div"); d.textContent = s ?? ""; return d.innerHTML; }
+  function formatDate(iso) { try { return new Date(iso).toLocaleDateString("tr-TR", { dateStyle: "medium" }); } catch { return iso; } }
+  function renderMarkdown(md) {
+    if (typeof marked === "undefined" || typeof DOMPurify === "undefined") return `<pre>${escapeHtml(md)}</pre>`;
+    return DOMPurify.sanitize(marked.parse(md));
+  }
+  function fmtTokens(n) {
+    if (n >= 1e6) return (n / 1e6).toLocaleString("tr-TR", { maximumFractionDigits: 2 }) + " milyon";
+    if (n >= 1e4) return Math.round(n / 1e3).toLocaleString("tr-TR") + " bin";
+    if (n >= 1e3) return (n / 1e3).toLocaleString("tr-TR", { maximumFractionDigits: 1 }) + " bin";
+    return n.toLocaleString("tr-TR");
+  }
+  function fmtSize(b) {
+    return b >= 1048576 ? (b / 1048576).toLocaleString("tr-TR", { maximumFractionDigits: 1 }) + " MB"
+      : Math.max(1, Math.round(b / 1024)).toLocaleString("tr-TR") + " KB";
+  }
+  async function jsonOrError(r) {
+    let body = null;
+    try { body = await r.json(); } catch { /* boş gövde */ }
+    if (!r.ok) throw new Error(body?.error || `Sunucu hatası (${r.status})`);
+    return body;
+  }
+  function store(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* depolama kapalı */ } }
+  function load(key) { try { return JSON.parse(localStorage.getItem(key) || "null"); } catch { return null; } }
+
+  // ---- Tema ve kullanıcı (diğer sayfalarla aynı) ----
+  (function initThemeSwitch() {
+    const buttons = document.querySelectorAll("[data-theme-choice]");
+    function apply(choice) {
+      if (choice === "light" || choice === "dark") document.documentElement.dataset.theme = choice;
+      else delete document.documentElement.dataset.theme;
+      for (const b of buttons) b.setAttribute("aria-pressed", String(b.dataset.themeChoice === choice));
+      try { if (choice === "system") localStorage.removeItem("kodAnalistTheme"); else localStorage.setItem("kodAnalistTheme", choice); } catch { }
+    }
+    for (const b of buttons) b.addEventListener("click", () => apply(b.dataset.themeChoice));
+    apply(document.documentElement.dataset.theme || "system");
+  })();
+  fetch("/api/me").then((r) => (r.ok ? r.json() : null)).then((me) => {
+    if (!me?.authEnabled || !me.signedIn) return;
+    const box = el("userBox");
+    const initials = (me.name || me.email || "?").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toLocaleUpperCase("tr-TR");
+    box.innerHTML = `<span class="avatar" aria-hidden="true">${escapeHtml(initials)}</span>` +
+      `<span class="name" title="${escapeHtml(me.email || "")}">${escapeHtml(me.name || me.email)}</span><a href="/auth/logout">Çıkış</a>`;
+    box.hidden = false;
+  }).catch(() => { });
+
+  // ---- Durum ----
+  const FILTER_KEY = "kodAnalistDocFilter", PICK_KEY = "kodAnalistDocSelection";
+  const scopeLabels = {}, topicLabels = {};
+  let docs = [];                          // listede görünenler
+  const known = new Map();                // docId → doküman (filtre değişse de seçilenler hatırlanır)
+  let selected = new Set(load(PICK_KEY) || []);
+  let maxTokens = 150000, configured = true;
+  let conversation = [];                  // { question, answer, docIds }
+  let busy = false;
+
+  // ---- Listeler ----
+  Promise.all([fetch("/api/scopes").then(jsonOrError), fetch("/api/docs/status").then(jsonOrError)]).then(([sc, st]) => {
+    configured = st.configured;
+    maxTokens = st.maxContextTokens;
+    for (const s of sc.scopes) { scopeLabels[s.id] = s.label; el("fScope").add(new Option(s.label, s.id)); el("uScope").add(new Option(s.label, s.id)); }
+    for (const t of sc.topics) { topicLabels[t.id] = t.label; el("fTopic").add(new Option(t.label, t.id)); el("uTopic").add(new Option(t.label, t.id)); }
+    // Filtre: son kullanılan; yoksa ana ekrandaki ihale tipi / konu seçimi. Yükleme formu da aynısıyla başlar.
+    const main = load("kodAnalistSelection");
+    const f = load(FILTER_KEY) || { scopeId: main?.scopeId || "", topicId: main?.topicId || "" };
+    setIfExists(el("fScope"), f.scopeId); setIfExists(el("fTopic"), f.topicId);
+    setIfExists(el("uScope"), f.scopeId || main?.scopeId); setIfExists(el("uTopic"), f.topicId || main?.topicId);
+    if (!configured) {
+      el("docList").innerHTML = `<div class="empty">Doküman deposu yapılandırılmadı (Catalog:Endpoint).</div>`;
+      el("uBtn").disabled = true; el("askBtn").disabled = true;
+      return;
+    }
+    loadDocs();
+  }).catch((err) => { el("docList").innerHTML = `<div class="empty">${escapeHtml(err.message)}</div>`; });
+
+  function setIfExists(select, value) {
+    if (value && [...select.options].some((o) => o.value === value)) select.value = value;
+  }
+
+  for (const id of ["fScope", "fTopic"]) el(id).addEventListener("change", () => {
+    store(FILTER_KEY, { scopeId: el("fScope").value, topicId: el("fTopic").value });
+    setIfExists(el("uScope"), el("fScope").value); setIfExists(el("uTopic"), el("fTopic").value);
+    loadDocs();
+  });
+
+  async function loadDocs() {
+    const q = new URLSearchParams();
+    if (el("fScope").value) q.set("scope", el("fScope").value);
+    if (el("fTopic").value) q.set("topic", el("fTopic").value);
+    try {
+      docs = await fetch("/api/docs?" + q).then(jsonOrError);
+      for (const d of docs) known.set(d.docId, d);
+      renderDocs();
+    } catch (err) {
+      el("docList").innerHTML = `<div class="empty">${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  function docMeta(d) {
+    const size = d.format === "pdf" && d.pageCount ? `${d.pageCount} sayfa` : `${d.sectionCount} bölüm`;
+    return [d.format.toUpperCase(), size, `≈ ${fmtTokens(d.tokenEstimate)} token`].join(" · ") + "<br>" +
+      escapeHtml([scopeLabels[d.scopeId] || d.scopeId, topicLabels[d.topicId] || d.topicId].join(" · ")) + "<br>" +
+      escapeHtml([d.uploadedBy, formatDate(d.uploadedAt)].filter(Boolean).join(" · "));
+  }
+
+  function renderDocs() {
+    const list = el("docList");
+    // Seçili olup filtre dışında kalanlar da listede görünsün (seçim gözden kaybolmasın).
+    const shown = [...docs];
+    for (const id of selected) if (!shown.some((d) => d.docId === id) && known.has(id)) shown.unshift(known.get(id));
+    if (shown.length === 0) {
+      list.innerHTML = `<div class="empty">Bu ihale tipi ve konuda doküman yok. Aşağıdan yükleyebilir veya filtreyi değiştirebilirsiniz.</div>`;
+    } else {
+      list.innerHTML = shown.map((d) => `
+        <div class="doc${selected.has(d.docId) ? " selected" : ""}">
+          <input type="checkbox" data-pick="${d.docId}" ${selected.has(d.docId) ? "checked" : ""} aria-label="${escapeHtml(d.title)} seç">
+          <div>
+            <div class="t" data-toc="${d.docId}" title="${escapeHtml(d.fileName)}">${escapeHtml(d.title)}</div>
+            <div class="m">${docMeta(d)}</div>
+            <div class="acts">
+              <button type="button" class="link" data-toc="${d.docId}">İçindekiler</button>
+              ${d.hasFile ? `<a class="link" href="/api/docs/${encodeURIComponent(d.docId)}/file" download title="${escapeHtml(d.fileName)} (${fmtSize(d.fileSize)})">İndir</a>` : ""}
+              ${d.canDelete ? `<button type="button" class="link danger" data-del="${d.docId}">Sil</button>` : ""}
+            </div>
+          </div>
+        </div>`).join("");
+    }
+    // Silinmiş / görünmeyen ve bilinmeyen seçimleri temizle.
+    for (const id of [...selected]) if (!known.has(id)) selected.delete(id);
+    store(PICK_KEY, [...selected]);
+    renderMeter();
+  }
+
+  function selectedDocs() { return [...selected].map((id) => known.get(id)).filter(Boolean); }
+
+  function renderMeter() {
+    const picked = selectedDocs();
+    const meter = el("meter");
+    if (picked.length === 0) { meter.hidden = true; el("askInfo").textContent = "Soru sormak için soldan doküman seçin."; return; }
+    const total = picked.reduce((a, d) => a + d.tokenEstimate, 0);
+    const pct = Math.min(100, Math.round(total * 100 / maxTokens));
+    meter.hidden = false;
+    meter.classList.toggle("over", total > maxTokens);
+    meter.innerHTML = `Seçili: <strong>${picked.length}</strong> doküman · ≈ ${fmtTokens(total)} / ${fmtTokens(maxTokens)} token` +
+      `<div class="meter-bar"><span style="width:${pct}%"></span></div>` +
+      (total > maxTokens ? `<div>Sınır aşıldı: daha az doküman seçin.</div>` : "");
+    el("askInfo").textContent = `${picked.length} doküman seçili` + (conversation.length ? ` · sohbette ${conversation.length} soru` : "");
+  }
+
+  el("docList").addEventListener("change", (e) => {
+    const id = e.target.dataset?.pick;
+    if (!id) return;
+    if (e.target.checked) selected.add(id); else selected.delete(id);
+    if (conversation.length) resetConversation("Doküman seçimi değişti; yeni sohbet başladı.");
+    renderDocs();
+  });
+  el("docList").addEventListener("click", async (e) => {
+    const toc = e.target.closest("[data-toc]")?.dataset.toc;
+    const del = e.target.closest("[data-del]")?.dataset.del;
+    if (toc) openToc(toc);
+    if (del) {
+      const d = known.get(del);
+      if (!confirm(`"${d?.title}" silinsin mi? Bu işlem geri alınamaz.`)) return;
+      try {
+        await fetch(`/api/docs/${encodeURIComponent(del)}`, { method: "DELETE" }).then(jsonOrError);
+        selected.delete(del); known.delete(del);
+        if (conversation.length) resetConversation("Seçili bir doküman silindi; yeni sohbet başladı.");
+        loadDocs();
+      } catch (err) { alert(err.message); }
+    }
+  });
+
+  // ---- Yükleme ----
+  el("uploadForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const file = el("uFile").files[0];
+    const msg = el("uMsg");
+    if (!file) return;
+    if (!el("uScope").value || !el("uTopic").value) { msg.className = "msg error"; msg.textContent = "İhale tipi ve konu seçin."; return; }
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("title", el("uTitle").value.trim());
+    fd.append("scopeId", el("uScope").value);
+    fd.append("topicId", el("uTopic").value);
+    el("uBtn").disabled = true;
+    msg.className = "msg"; msg.innerHTML = `<span class="spinner"></span> Metin çıkarılıyor ve kaydediliyor…`;
+    try {
+      const saved = await fetch("/api/docs", { method: "POST", body: fd }).then(jsonOrError);
+      msg.className = "msg ok";
+      msg.textContent = `"${saved.title}" yüklendi: ${saved.sectionCount} bölüm, ≈ ${fmtTokens(saved.tokenEstimate)} token.`;
+      el("uploadForm").reset();
+      // Yüklenen dokümanın görünmesi için filtreyi onun ihale tipi / konusuna getir ve seç.
+      el("fScope").value = fd.get("scopeId"); el("fTopic").value = fd.get("topicId");
+      setIfExists(el("uScope"), fd.get("scopeId")); setIfExists(el("uTopic"), fd.get("topicId"));
+      store(FILTER_KEY, { scopeId: fd.get("scopeId"), topicId: fd.get("topicId") });
+      if (conversation.length) resetConversation("Yeni doküman seçildi; yeni sohbet başladı.");
+      selected.add(saved.docId);
+      await loadDocs();
+    } catch (err) {
+      msg.className = "msg error"; msg.textContent = err.message;
+    } finally {
+      el("uBtn").disabled = !configured;
+    }
+  });
+
+  // ---- Bölüm ve içindekiler ----
+  const dlg = el("dlg");
+  el("dlgClose").addEventListener("click", () => dlg.close());
+  dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+
+  async function openSection(docId, sectionId) {
+    el("dlgSub").textContent = known.get(docId)?.title || "";
+    el("dlgTitle").textContent = "§" + sectionId;
+    el("dlgBody").innerHTML = `<p><span class="spinner"></span> Yükleniyor…</p>`;
+    if (!dlg.open) dlg.showModal();
+    try {
+      const s = await fetch(`/api/docs/${encodeURIComponent(docId)}/sections/${encodeURIComponent(sectionId)}`).then(jsonOrError);
+      el("dlgSub").textContent = s.title;
+      el("dlgTitle").textContent = `§${s.sectionId} · ${s.heading}`;
+      el("dlgBody").innerHTML = renderMarkdown(s.text || "_(Bu bölümde başlık dışında metin yok.)_") +
+        `<p><button type="button" class="link" data-back="${escapeHtml(docId)}">← İçindekiler</button></p>`;
+    } catch (err) { el("dlgBody").innerHTML = `<p class="msg error">${escapeHtml(err.message)}</p>`; }
+  }
+
+  async function openToc(docId) {
+    el("dlgSub").textContent = "İçindekiler";
+    el("dlgTitle").textContent = known.get(docId)?.title || "";
+    el("dlgBody").innerHTML = `<p><span class="spinner"></span> Yükleniyor…</p>`;
+    if (!dlg.open) dlg.showModal();
+    try {
+      const d = await fetch(`/api/docs/${encodeURIComponent(docId)}`).then(jsonOrError);
+      const dl = d.doc.hasFile ? ` · <a href="/api/docs/${encodeURIComponent(docId)}/file" download>Dosyayı indir</a>` : "";
+      el("dlgBody").innerHTML = `<p class="hint">${escapeHtml(d.doc.fileName)} · ${d.sections.length} bölüm${dl}</p><ul class="toc">` +
+        d.sections.map((s) => `<li class="l${Math.min(3, Math.max(1, s.level || 1))}"><button type="button" data-sec="${escapeHtml(s.sectionId)}" data-doc="${escapeHtml(docId)}">` +
+          `§${escapeHtml(s.sectionId)} ${escapeHtml(s.heading)}</button></li>`).join("") + `</ul>`;
+    } catch (err) { el("dlgBody").innerHTML = `<p class="msg error">${escapeHtml(err.message)}</p>`; }
+  }
+
+  el("dlgBody").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-sec]");
+    if (b) openSection(b.dataset.doc, b.dataset.sec);
+    const back = e.target.closest("[data-back]");
+    if (back) openToc(back.dataset.back);
+  });
+
+  // ---- Cevaptaki kaynaklar: [D1 §3.2] → tıklanabilir etiket ----
+  const CITE = /\[(D\d+)\s*§\s*([^\]]+)\]/g;
+  function linkCitations(root, refs, invalid) {
+    const bad = new Set(invalid || []);
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: (n) => n.parentElement.closest("code, pre") ? NodeFilter.FILTER_REJECT
+        : (/\[D\d+\s*§/.test(n.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP),
+    });
+    const nodes = [];
+    for (let n; (n = walker.nextNode());) nodes.push(n);
+    for (const node of nodes) {
+      const text = node.nodeValue;
+      const frag = document.createDocumentFragment();
+      let last = 0;
+      CITE.lastIndex = 0;
+      for (let m; (m = CITE.exec(text));) {
+        frag.append(text.slice(last, m.index));
+        const ref = refs[m[1]];
+        for (const raw of m[2].split(/[,;]/)) {
+          const sec = raw.replace(/§/g, "").trim();
+          if (!sec) continue;
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "cite";
+          const label = `${m[1]} §${sec}`;
+          const title = ref?.title || m[1];
+          b.textContent = `${title.length > 28 ? title.slice(0, 27) + "…" : title} §${sec}`;
+          if (!ref || bad.has(label)) { b.classList.add("bad"); b.title = "Dokümanda bu bölüm yok: modelin gösterdiği kaynak doğrulanamadı."; }
+          else { b.title = `${title} · §${sec} bölümünü aç`; b.dataset.doc = ref.id; b.dataset.sec = sec; }
+          frag.append(b);
+        }
+        last = m.index + m[0].length;
+      }
+      frag.append(text.slice(last));
+      node.replaceWith(frag);
+    }
+  }
+  el("chat").addEventListener("click", (e) => {
+    const b = e.target.closest("button.cite[data-doc]");
+    if (b) openSection(b.dataset.doc, b.dataset.sec);
+  });
+
+  // ---- Sohbet ----
+  function resetConversation(note) {
+    conversation = [];
+    el("chat").innerHTML = note ? `<div class="panel intro">${escapeHtml(note)}</div>` : "";
+    el("newChatBtn").hidden = true;
+    renderMeter();
+  }
+  el("newChatBtn").addEventListener("click", () => resetConversation("Yeni sohbet. Seçili dokümanlar hakkında sorunuzu yazın."));
+  el("askBtn").addEventListener("click", ask);
+  el("question").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ask(); } });
+
+  function usageLine(text) {
+    try {
+      const u = JSON.parse(text).phases[0];
+      const cached = u.input ? Math.round(u.cacheRead * 100 / u.input) : 0;
+      return `≈ ${fmtTokens(u.billedInput)} faturalanan girdi token'ı · ${fmtTokens(u.output)} çıktı · ${u.seconds} sn · ` +
+        `girdinin %${cached}'i önbellekten` + (u.cacheWrite ? ` · ${fmtTokens(u.cacheWrite)} token önbelleğe yazıldı (sonraki sorular ucuzlar)` : "");
+    } catch { return text; }
+  }
+
+  async function ask() {
+    const question = el("question").value.trim();
+    const picked = selectedDocs();
+    if (!question || busy) return;
+    if (picked.length === 0) { el("askInfo").textContent = "Önce soldan en az bir doküman seçin."; return; }
+    if (picked.reduce((a, d) => a + d.tokenEstimate, 0) > maxTokens) { el("askInfo").textContent = "Seçili dokümanlar sınırı aşıyor."; return; }
+
+    el("intro")?.remove();
+    const turn = document.createElement("div");
+    turn.className = "turn panel";
+    turn.innerHTML = `<div class="q"></div><div class="a"><div class="status"><span class="spinner"></span> Gönderiliyor…</div></div>`;
+    turn.querySelector(".q").textContent = question;
+    el("chat").append(turn);
+    turn.scrollIntoView({ behavior: "smooth", block: "start" });
+    const answerEl = turn.querySelector(".a");
+    const setStatus = (t) => { answerEl.innerHTML = `<div class="status"><span class="spinner"></span> ${escapeHtml(t)}</div>`; };
+
+    busy = true; el("askBtn").disabled = true;
+    const run = { jobId: null, next: 0, finished: false, answer: null, error: null, usage: null };
+    try {
+      let res = await fetch("/api/docs/ask", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ docIds: picked.map((d) => d.docId), question, history: conversation.map(({ question, answer }) => ({ question, answer })) }),
+      });
+      if (!res.ok) { await jsonOrError(res); }
+      for (let attempt = 0; ; attempt++) {
+        try { await readStream(res, run, setStatus); } catch { /* bağlantı koptu */ }
+        if (run.finished || !run.jobId || attempt >= 5) break;
+        setStatus(`Bağlantı koptu, yeniden bağlanılıyor (${attempt + 1}/5)…`);
+        await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+        try { res = await fetch(`/api/ask/${encodeURIComponent(run.jobId)}/stream?after=${run.next}`); } catch { res = null; }
+        if (!res || !res.ok) continue;
+      }
+      if (!run.finished && !run.answer && !run.error) run.error = "Sunucuyla bağlantı kurulamadı. Yeniden deneyin.";
+    } catch (err) {
+      run.error = err.message;
+    }
+
+    if (run.answer) {
+      answerEl.innerHTML = renderMarkdown(run.answer.text);
+      linkCitations(answerEl, run.answer.refs, run.answer.invalid);
+      if (run.answer.invalid?.length)
+        answerEl.insertAdjacentHTML("beforeend", `<div class="warn">⚠️ Cevaptaki ${run.answer.invalid.length} kaynak dokümanda bulunamadı (üstü çizili). Bu kısımları dokümandan kontrol edin.</div>`);
+      conversation.push({ question, answer: run.answer.text });
+      el("question").value = "";
+      el("newChatBtn").hidden = false;
+    } else {
+      answerEl.innerHTML = `<div class="err">${escapeHtml(run.error || "Cevap alınamadı.")}</div>`;
+    }
+    if (run.usage) turn.insertAdjacentHTML("beforeend", `<div class="usage">${escapeHtml(usageLine(run.usage))}</div>`);
+    busy = false; el("askBtn").disabled = false;
+    renderMeter();
+  }
+
+  // SSE akışını okur: ilerleme, cevap, hata ve kullanım olayları.
+  async function readStream(res, run, setStatus) {
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) return;
+      buffer += decoder.decode(value, { stream: true });
+      let sep;
+      while ((sep = buffer.indexOf("\n\n")) >= 0) {
+        const chunk = buffer.slice(0, sep);
+        buffer = buffer.slice(sep + 2);
+        if (!chunk.startsWith("data: ")) continue;
+        const evt = JSON.parse(chunk.slice(6));
+        if (evt.Type === "job") { run.jobId = evt.Text; continue; }
+        if (evt.Type === "done") { run.finished = true; continue; }
+        if (typeof evt.Seq === "number" && evt.Seq >= 0) {
+          if (evt.Seq < run.next) continue;
+          run.next = evt.Seq + 1;
+        }
+        if (evt.Type === "phase" || evt.Type === "step") setStatus(evt.Text);
+        else if (evt.Type === "answer") run.answer = JSON.parse(evt.Text);
+        else if (evt.Type === "error") run.error = evt.Text;
+        else if (evt.Type === "usage") run.usage = evt.Text;
+      }
+    }
+  }
+</script>
+</body>
+</html>
