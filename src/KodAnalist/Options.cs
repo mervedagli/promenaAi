@@ -194,4 +194,33 @@ public sealed class TopicDefinition
 
     /// <summary>Modele verilen kısa açıklama: bu konuda koda nereden bakılmalı.</summary>
     public string? Description { get; set; }
+
+    /// <summary>
+    /// Kavram konusu (ör. baz fiyat, ağırlıklandırma): koddaki adlarını seçen düzenli ifade (ör. "BasePrice").
+    /// Doluysa konu bir akışa (giriş noktasına) değil kavrama göre seçilir: başlangıç paketi, seçili ihale tipinin
+    /// kodunda bu adların geçtiği metotlardan oluşur. Kavram birden çok akışı kestiği için (oluşturma, teklif verme,
+    /// raporlar) model aramaya daha az adım harcar.
+    /// </summary>
+    public string? SymbolPattern { get; set; }
+
+    /// <summary>Kavram konusunda dışarıda bırakılacak metotlar ("Sinif.Metot" üzerinde düzenli ifade). Boşsa log / test / mock metotları.</summary>
+    public string? ExcludePattern { get; set; }
+
+    /// <summary>Kavram konusunun başlangıç paketi üst sınırı (karakter; yaklaşık 4 karakter = 1 token).</summary>
+    public int MaxPackChars { get; set; } = 60_000;
+
+    public bool IsConcept => !string.IsNullOrWhiteSpace(SymbolPattern);
+
+    /// <summary>
+    /// Akış konusunun başlangıç paketinde neye odaklanılacağı:
+    /// - boş (varsayılan): akıştaki kontrol metotları + giriş zinciri + yardımcılar (teklif verme gibi işlem akışları).
+    /// - "validations": kontrol metotları sınır olmadan ve hepsinin yerini gösteren bir dizinle, artı giriş zinciri
+    ///   (kontroller başarısız olunca işlemin devam edip etmediği orada belirlenir). Yardımcılar yer kalırsa eklenir.
+    /// - "screen": kontrol metotları yerine ekranın verisini hazırlayan giriş zinciri, daha derin
+    ///   (ör. teklif analizi / yönetim ekranı, grafikler). Görüntüleme ekranlarının akışı ilgisiz kontrollere de uğrar.
+    /// </summary>
+    public string? PackFocus { get; set; }
+
+    public bool ValidationsOnly => string.Equals(PackFocus, "validations", StringComparison.OrdinalIgnoreCase);
+    public bool ScreenOnly => string.Equals(PackFocus, "screen", StringComparison.OrdinalIgnoreCase);
 }

@@ -131,7 +131,7 @@ app.MapPost("/api/sync-now", (RepoSyncOptions opts, RepoSyncService sync) =>
 app.MapGet("/api/scopes", (ScopeService scopes) => new
 {
     scopes = scopes.Scopes.Select(s => new { s.Id, s.Label }),
-    topics = scopes.Topics.Select(t => new { t.Id, t.Label }),
+    topics = scopes.Topics.Select(t => new { t.Id, t.Label, concept = t.IsConcept }),
     modes = answerModes.Select(m => new { m.Id, m.Label, m.Description, m.Verifies, isDefault = m == defaultMode }),
 });
 

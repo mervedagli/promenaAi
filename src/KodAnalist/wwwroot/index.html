@@ -355,7 +355,15 @@
   const SELECTION_KEY = "kodAnalistSelection";
   fetch("/api/scopes").then((r) => r.json()).then((data) => {
     for (const s of data.scopes) scopeEl.add(new Option(s.label, s.id));
-    for (const t of data.topics) topicEl.add(new Option(t.label, t.id));
+    // Konular iki grupta: akışlar (bir işlemin adımları) ve kavramlar (birden çok akışı kesen kurallar).
+    const groups = [["Akışlar", data.topics.filter((t) => !t.concept)], ["Kavramlar", data.topics.filter((t) => t.concept)]];
+    for (const [label, list] of groups) {
+      if (list.length === 0) continue;
+      const g = document.createElement("optgroup");
+      g.label = label;
+      for (const t of list) g.append(new Option(t.label, t.id));
+      topicEl.append(g);
+    }
     try {
       const saved = JSON.parse(localStorage.getItem(SELECTION_KEY) || "null");
       if (saved && [...scopeEl.options].some((o) => o.value === saved.scopeId)) scopeEl.value = saved.scopeId;

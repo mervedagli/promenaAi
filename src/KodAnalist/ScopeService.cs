@@ -244,6 +244,10 @@ public sealed class ScopeService(
         if (topic != null)
         {
             sb.AppendLine($"- Konu: **{topic.Label}**.");
+            if (topic.IsConcept)
+                sb.AppendLine("- Bu bir kavram konusudur: tek bir akış değil, kavramın geçtiği her yer (tanımlama ekranı, kayıt, " +
+                              "teklif verme kontrolleri, gösterim, raporlar) ilgilidir. Başlangıç kod paketinde seçili ihale tipinin " +
+                              "kodunda bu kavramın geçtiği metotlar var; önce onlara bak, akışı görmek gerekirse map_trace kullan.");
             if (!string.IsNullOrWhiteSpace(topic.Description))
                 sb.AppendLine($"- Bu konuda nereye bakılmalı: {topic.Description}");
             if (entryTargets.Count > 0)
