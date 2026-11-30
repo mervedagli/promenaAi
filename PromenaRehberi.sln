@@ -1,0 +1,34 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{91FF7C26-F108-4D40-8851-3E802BA04128}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "KodAnalist", "src\KodAnalist\KodAnalist.csproj", "{D77A5BDE-AD2E-48C2-A8AA-6EBA7513F05B}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "KodHaritasi", "src\KodHaritasi\KodHaritasi.csproj", "{3EEE5A3F-CBD5-4399-A638-18FA94A6C39F}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{D77A5BDE-AD2E-48C2-A8AA-6EBA7513F05B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D77A5BDE-AD2E-48C2-A8AA-6EBA7513F05B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D77A5BDE-AD2E-48C2-A8AA-6EBA7513F05B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D77A5BDE-AD2E-48C2-A8AA-6EBA7513F05B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{3EEE5A3F-CBD5-4399-A638-18FA94A6C39F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{3EEE5A3F-CBD5-4399-A638-18FA94A6C39F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{3EEE5A3F-CBD5-4399-A638-18FA94A6C39F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{3EEE5A3F-CBD5-4399-A638-18FA94A6C39F}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{D77A5BDE-AD2E-48C2-A8AA-6EBA7513F05B} = {91FF7C26-F108-4D40-8851-3E802BA04128}
+		{3EEE5A3F-CBD5-4399-A638-18FA94A6C39F} = {91FF7C26-F108-4D40-8851-3E802BA04128}
+	EndGlobalSection
+EndGlobal
