@@ -1,0 +1,6 @@
+# Her satır bir soru. # ile başlayan satırlar atlanır. Soruları önceki testteki tam metinleriyle değiştirebilirsiniz.
+Başlangıç fiyatı nedir, nereden girilir?
+Ağırlıklandırma nedir, nasıl uygulanır?
+Rezerv fiyat için gereken yetkiler nelerdir?
+Süre uzatma nasıl çalışır?
+Süreç raporunda kolon tipleri nelerdir? Alıcı girişli sütunlar listeleniyor mu?

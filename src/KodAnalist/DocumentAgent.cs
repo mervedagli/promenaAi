@@ -145,7 +145,7 @@ public sealed partial class DocumentAgent(
         foreach (Match m in CitationRegex().Matches(answer))
         {
             var key = m.Groups["doc"].Value;
-            foreach (var raw in m.Groups["secs"].Value.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries))
+            foreach (var raw in m.Groups["secs"].Value.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries))
             {
                 var sec = raw.Replace("§", "").Trim();
                 if (sec.Length == 0) continue;

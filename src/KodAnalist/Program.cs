@@ -19,6 +19,10 @@ var agentOptions = builder.Configuration.GetSection("Agent").Get<AgentOptions>()
 var answerModes = builder.Configuration.GetSection("AnswerModes").Get<List<AnswerModeOptions>>() is { Count: > 0 } configuredModes
     ? configuredModes
     : AnswerModeOptions.Defaults(agentOptions);
+// GPT karşılaştırma modu: "OpenAI" bölümü doldurulmadıysa "openai" modları ekranda gösterilmez.
+var openAi = builder.Configuration.GetSection("OpenAI").Get<OpenAiOptions>() ?? new OpenAiOptions();
+openAi.ApiKey ??= Environment.GetEnvironmentVariable("OPENAI_FOUNDRY_API_KEY");
+if (!openAi.Enabled) answerModes = answerModes.Where(m => !m.IsOpenAi).ToList();
 var defaultMode = answerModes.FirstOrDefault(m => m.Default) ?? answerModes[0];
 AnswerModeOptions ResolveMode(string? id, bool fastMode) =>
     answerModes.FirstOrDefault(m => string.Equals(m.Id, id, StringComparison.OrdinalIgnoreCase))
@@ -79,6 +83,8 @@ builder.Services.AddSingleton<AnthropicClient>(_ =>
         : new AnthropicFoundryApiKeyCredentials(foundry.ApiKey, foundry.ResourceName);
     return new AnthropicFoundryClient(credentials);
 });
+builder.Services.AddSingleton(openAi);
+builder.Services.AddHttpClient("openai", c => c.Timeout = TimeSpan.FromMinutes(Math.Max(1, openAi.TimeoutMinutes)));
 builder.Services.AddSingleton<AnalystAgent>();
 builder.Services.AddSingleton<AskJobStore>();
 // Analiz dokümanları (/docs): Cosmos bağlantısı katalogla ortak, kapsayıcı ayrı.

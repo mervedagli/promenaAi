@@ -61,6 +61,37 @@ public sealed class FoundryOptions
     public string? ApiKey { get; set; }
 }
 
+/// <summary>
+/// Microsoft Foundry üzerindeki GPT (OpenAI Responses API) bağlantısı. Yalnızca "Provider": "openai" olan cevap
+/// modlarında kullanılır. Endpoint boşsa bu modlar ekranda gösterilmez.
+/// </summary>
+public sealed class OpenAiOptions
+{
+    /// <summary>
+    /// Responses API adresi, ör. https://kaynak-adi.services.ai.azure.com/openai/v1/responses
+    /// (sonunda /responses olmasa da olur).
+    /// </summary>
+    public string Endpoint { get; set; } = "";
+
+    /// <summary>Foundry'deki GPT dağıtımının (deployment) adı, ör. gpt-6.2-sol.</summary>
+    public string Deployment { get; set; } = "";
+
+    /// <summary>
+    /// API anahtarı. Dosyaya yazılmaz; user-secrets ("OpenAI:ApiKey") veya OPENAI_FOUNDRY_API_KEY ortam değişkeninden
+    /// gelir. Boşsa Microsoft Entra ID (DefaultAzureCredential) kullanılır.
+    /// </summary>
+    public string? ApiKey { get; set; }
+
+    /// <summary>Tek istek için zaman aşımı (dakika).</summary>
+    public int TimeoutMinutes { get; set; } = 10;
+
+    public bool Enabled => !string.IsNullOrWhiteSpace(Endpoint) && !string.IsNullOrWhiteSpace(Deployment);
+
+    public string ResponsesUrl => Endpoint.TrimEnd('/').EndsWith("/responses", StringComparison.OrdinalIgnoreCase)
+        ? Endpoint.TrimEnd('/')
+        : Endpoint.TrimEnd('/') + "/responses";
+}
+
 public sealed class AgentOptions
 {
     /// <summary>Bir soru için izin verilen en fazla araç turu.</summary>
@@ -114,6 +145,14 @@ public sealed class AnswerModeOptions
     /// Boşsa Foundry:Deployment kullanılır.
     /// </summary>
     public string? Deployment { get; set; }
+
+    /// <summary>
+    /// Modeli sağlayan servis: "anthropic" (varsayılan, Claude) veya "openai" (GPT, Foundry Responses API;
+    /// bağlantı "OpenAI" bölümünden). Karşılaştırma testleri için; ajan akışı (paketler, araçlar, doğrulama) aynıdır.
+    /// </summary>
+    public string Provider { get; set; } = "anthropic";
+
+    public bool IsOpenAi => string.Equals(Provider, "openai", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Ekranda varsayılan seçili mod.</summary>
     public bool Default { get; set; }

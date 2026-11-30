@@ -104,6 +104,32 @@ görünür; ayarları bu değerlere bakarak `appsettings.json` → `AnswerModes`
 - `Deployment` (isteğe bağlı): bu mod için Foundry'de farklı bir model dağıtımı (ör. Hızlı mod için daha hızlı bir model).
 - `Default`: ekranda varsayılan seçili mod.
 
+## GPT ile karşılaştırma (deneme)
+
+`gpt-deneme` dalında, Claude ile aynı akışı (başlangıç paketi, araçlar, ek kanıt paketi, doğrulama) GPT ile çalıştıran
+bir **"GPT (deneme)"** modu var. Ayarları Dengeli ile aynı; yalnızca model çağrısı Foundry'deki OpenAI Responses API'sine gider.
+
+1. `appsettings.Local.json` içine:
+   ```json
+   "OpenAI": {
+     "Endpoint": "https://<foundry-kaynak-adi>.services.ai.azure.com/openai/v1/responses",
+     "Deployment": "<gpt-dagitim-adi>"
+   }
+   ```
+2. Anahtar (repoya girmez; boş bırakılırsa Microsoft Entra ID kullanılır):
+   ```
+   dotnet user-secrets set "OpenAI:ApiKey" "<anahtar>" --project src/KodAnalist
+   ```
+3. Uygulama çalışırken ayrı bir terminalde aynı soruları iki modla, ikişer kez sor:
+   ```
+   dotnet run --project src/ModelKarsilastirma -- --url http://localhost:5062 --scope aggregated
+   ```
+   Sorular `src/ModelKarsilastirma/sorular.txt` dosyasında. Katalog atlanır; sonuçlar `sonuclar/<tarih>/` klasörüne
+   yazılır: `cevaplar.md` (özet tablo ve cevaplar yan yana), `sonuclar.json` (tam veri). Klasör git'e gönderilmez.
+
+`OpenAI` bölümü boşsa GPT modu ekranda görünmez. GPT, önbelleğe yazmayı ayrı raporlamadığı için maliyet hesabında
+önbellekte olmayan girdi tam fiyat sayılır.
+
 ## Yeni bir bilgisayarda kurulum
 
 ### 1. Gerekenler

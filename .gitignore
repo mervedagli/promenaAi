@@ -20,3 +20,6 @@ appsettings.Local.json
 *.env
 .env*
 secrets.json
+
+# Model karşılaştırma aracının çıktıları (cevaplarda kod bilgisi olabilir; repo herkese açık)
+sonuclar/

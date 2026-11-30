@@ -12,9 +12,10 @@ public sealed record AgentEvent(string Type, string Text);
 /// Analistin sorusunu alır, Claude'un kodu araçlarla incelemesini sağlar ve
 /// iş diliyle, kaynaklı bir cevap üretir.
 /// </summary>
-public sealed class AnalystAgent(
+public sealed partial class AnalystAgent(
     AnthropicClient client, CodeTools tools, CodeMapService codeMap, EvidenceBuilder evidence,
-    FoundryOptions foundry, AgentOptions agentOptions, ILogger<AnalystAgent> logger)
+    FoundryOptions foundry, AgentOptions agentOptions, OpenAiOptions openAi, IHttpClientFactory httpFactory,
+    ILogger<AnalystAgent> logger)
 {
     // Araç çıktısı konuşmaya eklenir ve sonraki her adımda yeniden gönderilir; küçük tutmak maliyeti doğrudan düşürür.
     private const int MaxToolResultChars = 20_000;
@@ -67,10 +68,15 @@ public sealed class AnalystAgent(
         firstContent.Add(new TextBlockParam { Text = "## Soru\n" + question });
         List<MessageParam> conversation = [new UserMessageParam { Content = firstContent }];
 
+        // GPT karşılaştırma modu: aynı paketler, araçlar ve doğrulama; yalnızca model çağrısı Responses API'ye gider.
+        var gpt = mode.IsOpenAi ? new GptConversation(shared.ToString(), question, scope) : null;
+
         // Konuşmaya giren tüm kod (başlangıç paketi + araç sonuçları): doğrulamada aynı kodu tekrar göndermemek için.
         var seen = new StringBuilder(shared.ToString());
         var systemPrompt = BuildSystemPrompt();
-        var draft = await RunLoopAsync(systemPrompt, conversation, scope, mode.MaxToolTurns, mode, emit, ct, draftUsage, seen: seen);
+        var draft = gpt != null
+            ? await RunGptLoopAsync(systemPrompt, gpt, scope, mode.MaxToolTurns, mode, emit, ct, draftUsage, seen)
+            : await RunLoopAsync(systemPrompt, conversation, scope, mode.MaxToolTurns, mode, emit, ct, draftUsage, seen: seen);
         if (!draft.Success)
         {
             await emit(new AgentEvent("error", draft.Text));
@@ -97,11 +103,14 @@ public sealed class AnalystAgent(
 
         // "single": ek okuma yok, kanıtla tek model çağrısı. "tools": birkaç ek okumaya izin verilir.
         var verifyTurns = mode.Verify == "single" ? 0 : mode.VerifyMaxToolTurns;
-        conversation.Add(new UserMessageParam { Content = BuildVerificationRequest(pack, toolsAllowed: verifyTurns > 0) });
+        if (gpt != null) gpt.AddUserText(BuildVerificationRequest(pack, toolsAllowed: verifyTurns > 0));
+        else conversation.Add(new UserMessageParam { Content = BuildVerificationRequest(pack, toolsAllowed: verifyTurns > 0) });
         LoopResult verified;
         try
         {
-            verified = await RunLoopAsync(systemPrompt, conversation, scope, verifyTurns, mode, emit, ct, verifyUsage);
+            verified = gpt != null
+                ? await RunGptLoopAsync(systemPrompt, gpt, scope, verifyTurns, mode, emit, ct, verifyUsage, null)
+                : await RunLoopAsync(systemPrompt, conversation, scope, verifyTurns, mode, emit, ct, verifyUsage);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -193,6 +202,15 @@ public sealed class AnalystAgent(
             CacheWrite1hTokens += usage.CacheCreation?.Ephemeral1hInputTokens ?? 0;
             CacheReadTokens += usage.CacheReadInputTokens ?? 0;
             OutputTokens += usage.OutputTokens;
+        }
+
+        /// <summary>GPT (Responses API) kullanımı: önbelleğe yazma ayrı raporlanmaz; önbellekte olmayan girdi tam fiyat sayılır.</summary>
+        public void AddOpenAi(long inputTokens, long cachedTokens, long outputTokens)
+        {
+            Requests++;
+            InputTokens += Math.Max(0, inputTokens - cachedTokens);
+            CacheReadTokens += cachedTokens;
+            OutputTokens += outputTokens;
         }
 
         public override string ToString() =>
