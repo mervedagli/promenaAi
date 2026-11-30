@@ -199,6 +199,17 @@
       background: var(--bg); color: var(--text); font: inherit; margin-bottom: 8px;
     }
     #approve textarea { min-height: 60px; resize: vertical; }
+    #approve .approve-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .editor { border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin: 0 0 12px; background: var(--bg); }
+    .editor-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+    .editor-head strong { font-size: 14px; }
+    .editor-tabs { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+    .editor-tabs button { border: 0; border-radius: 0; background: transparent; color: var(--muted); padding: 5px 12px; font-size: 13px; }
+    .editor-tabs button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); font-weight: 600; }
+    #approve .editor textarea#answerEditor { min-height: 360px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13px; line-height: 1.5; }
+    .editor-preview { border: 1px dashed var(--border); border-radius: 8px; padding: 4px 14px; margin-bottom: 8px; max-height: 480px; overflow: auto; }
+    .editor .hint { margin-bottom: 8px; }
+    .badge.edited { background: var(--accent); color: var(--accent-text); }
     button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
     .sync-status { font-size: 12px; color: var(--muted); margin: 36px 0 0; padding-top: 12px; border-top: 1px solid var(--border); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
     .sync-status:empty { display: none; }
@@ -275,7 +286,7 @@
         <select id="topic"></select>
       </label>
     </div>
-    <textarea id="question" placeholder="Örnek: Teklif verirken hangi kontroller hangi sırayla yapılır?"></textarea>
+    <textarea id="question" autocomplete="off" placeholder="Örnek: Teklif verirken hangi kontroller hangi sırayla yapılır?"></textarea>
     <div id="related" class="related" hidden aria-live="polite"></div>
     <div class="ask-row">
       <div class="mode-picker">
@@ -353,6 +364,15 @@
   // İhale tipi ve konu listelerini sunucudan yükle. "Tümü" seçeneği yok: her soru bir ihale tipi ve konuyla
   // sorulur (başlangıç paketi ve önbellek ancak böyle çalışır). Son seçim tarayıcıda hatırlanır.
   const SELECTION_KEY = "kodAnalistSelection";
+  // Sayfa yenilendiyse (F5) soru alanı ve ihale tipi / konu seçimi sıfırlanır. Başka sayfadan dönüldüğünde
+  // (ör. Onaylı kurallar → Soru sor) son seçim korunur.
+  const pageReloaded = (() => {
+    try { return performance.getEntriesByType("navigation")[0]?.type === "reload"; } catch { return false; }
+  })();
+  if (pageReloaded) {
+    questionEl.value = "";
+    try { localStorage.removeItem(SELECTION_KEY); } catch { /* yok say */ }
+  }
   fetch("/api/scopes").then((r) => r.json()).then((data) => {
     for (const s of data.scopes) scopeEl.add(new Option(s.label, s.id));
     // Konular iki grupta: akışlar (bir işlemin adımları) ve kavramlar (birden çok akışı kesen kurallar).
@@ -364,7 +384,7 @@
       for (const t of list) g.append(new Option(t.label, t.id));
       topicEl.append(g);
     }
-    try {
+    if (!pageReloaded) try {
       const saved = JSON.parse(localStorage.getItem(SELECTION_KEY) || "null");
       if (saved && [...scopeEl.options].some((o) => o.value === saved.scopeId)) scopeEl.value = saved.scopeId;
       if (saved && [...topicEl.options].some((o) => o.value === saved.topicId)) topicEl.value = saved.topicId;
@@ -615,6 +635,7 @@
     answerEl.innerHTML = (banner ? `<div class="match-banner">${banner}</div>` : "") +
       `<div class="catalog-header"><button class="secondary close-btn" id="closeEntryBtn">Kapat ✕</button>` +
       `Katalogdan · ${escapeHtml(e.approvedBy)} tarafından ${formatDate(e.approvedAt)} tarihinde onaylandı · ${status}${unverified}` +
+      (e.originalAnswer ? ' · <span class="badge edited">Onaylarken düzenlendi</span>' : "") +
       (e.note ? `<div><strong>Not:</strong> ${escapeHtml(e.note)}</div>` : "") + `</div>` +
       `<p><strong>Soru:</strong> ${escapeHtml(e.question)}</p>` + renderAnswer(e.answer);
     document.getElementById("closeEntryBtn").addEventListener("click", closeCatalogEntry);
@@ -702,6 +723,86 @@
     return false;
   }
 
+  // Modelin son cevabını (analist düzenlediyse düzenlenmiş halini) gösterir ve onay formunu hazırlar.
+  function showRunAnswer(run) {
+    const text = run.editedAnswer ?? run.modelAnswer;
+    const header = run.answerVerified ? "" :
+      `<div class="catalog-header"><span class="badge stale">${escapeHtml(run.modeLabel || "Hızlı")} mod — doğrulanmadı</span> ` +
+      'Bu cevap koda karşı doğrulanmadı ve yanlış ya da eksik bilgi içerebilir. Kritik bir karar için ' +
+      'Dengeli veya Derin modla yeniden sorun.</div>';
+    const edited = run.editedAnswer != null
+      ? '<div class="catalog-header"><span class="badge edited">Düzenlendi</span> Bu cevabı siz düzenlediniz; kaydederseniz katalogda düzenlenmiş hali görünür, modelin ilk metni de saklanır.</div>'
+      : "";
+    answerEl.className = "panel";
+    answerEl.innerHTML = header + edited + renderAnswer(text);
+    lastAsk = { question: run.question, scopeId: run.scopeId, topicId: run.topicId, answer: text,
+                mode: run.modeId, verified: run.answerVerified,
+                originalAnswer: run.editedAnswer != null ? run.modelAnswer : null };
+    showApproveForm();
+  }
+
+  // Cevabı düzenleme: analist bölümü düzenlenir; "Teknik dayanaklar" bölümü olduğu gibi korunur, çünkü katalogdaki
+  // kod değişikliği takibi o bölümdeki dosya / metot referanslarını kullanır.
+  function splitAnswer(md) {
+    const m = md.match(TECH_HEADING);
+    return m ? { analyst: md.slice(0, m.index).trimEnd(), tech: md.slice(m.index) } : { analyst: md, tech: "" };
+  }
+
+  function openEditor() {
+    const run = currentRun;
+    if (!run || run.modelAnswer == null) return;
+    const { analyst, tech } = splitAnswer(run.editedAnswer ?? run.modelAnswer);
+    const box = document.getElementById("editorBox");
+    box.innerHTML = `
+      <div class="editor">
+        <div class="editor-head">
+          <strong>Cevabı düzenle</strong>
+          <span class="editor-tabs" role="group" aria-label="Görünüm">
+            <button type="button" id="edWrite" aria-pressed="true">Düzenle</button>
+            <button type="button" id="edPreview" aria-pressed="false">Önizle</button>
+          </span>
+        </div>
+        <div class="hint">Metin Markdown biçimindedir: <code>## Başlık</code>, <code>**kalın**</code>, <code>- madde</code>, <code>1. numaralı madde</code>.
+          ${tech ? "“Teknik dayanaklar” bölümü değiştirilmez; kod değişikliği takibi onu kullanır. Bir kuralı çıkarırsanız [n] numarasını da silin." : ""}</div>
+        <textarea id="answerEditor" spellcheck="true"></textarea>
+        <div id="answerPreview" class="editor-preview" hidden></div>
+        <div class="approve-actions">
+          <button type="button" id="edApply">Düzenlemeyi uygula</button>
+          <button type="button" class="secondary" id="edCancel">Vazgeç</button>
+          ${run.editedAnswer != null ? '<button type="button" class="secondary" id="edRevert">Modelin ilk metnine dön</button>' : ""}
+        </div>
+      </div>`;
+    const ta = document.getElementById("answerEditor");
+    const preview = document.getElementById("answerPreview");
+    ta.value = analyst;
+    const setTab = (previewing) => {
+      document.getElementById("edWrite").setAttribute("aria-pressed", String(!previewing));
+      document.getElementById("edPreview").setAttribute("aria-pressed", String(previewing));
+      ta.hidden = previewing;
+      preview.hidden = !previewing;
+      if (previewing) preview.innerHTML = renderAnswer(ta.value.trim() + (tech ? "\n\n" + tech : ""));
+    };
+    document.getElementById("edWrite").addEventListener("click", () => setTab(false));
+    document.getElementById("edPreview").addEventListener("click", () => setTab(true));
+    document.getElementById("edCancel").addEventListener("click", () => { box.innerHTML = ""; setEditButtons(true); });
+    document.getElementById("edRevert")?.addEventListener("click", () => { run.editedAnswer = null; showRunAnswer(run); });
+    document.getElementById("edApply").addEventListener("click", () => {
+      const text = ta.value.trim();
+      if (!text) { ta.focus(); return; }
+      const full = text + (tech ? "\n\n" + tech : "");
+      run.editedAnswer = full === run.modelAnswer ? null : full;
+      showRunAnswer(run);
+      answerEl.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    setEditButtons(false);
+    ta.focus();
+  }
+
+  function setEditButtons(enabled) {
+    const e = document.getElementById("editBtn");
+    if (e) e.disabled = !enabled;
+  }
+
   // Yapay zekânın cevabının altında: onaylayıp kataloğa kaydetme formu.
   function showApproveForm() {
     if (!catalogEnabled || !lastAsk) { approveEl.innerHTML = ""; return; }
@@ -714,10 +815,15 @@
       ${currentUser
         ? `<div class="hint" style="margin-bottom:8px">Onaylayan: <strong>${escapeHtml(currentUser.name || currentUser.email)}</strong></div>`
         : '<input id="approvedBy" placeholder="Adınız (zorunlu)" maxlength="100">'}
+      <div id="editorBox"></div>
       <textarea id="approveNote" placeholder="Not (isteğe bağlı) — ör. düzeltmeler, ekibe bildirilen hatalar"></textarea>
-      <button id="approveBtn">Onayla ve kataloğa kaydet</button>
-      <span id="approveStatus" class="hint"></span>`;
+      <div class="approve-actions">
+        <button id="approveBtn">Onayla ve kataloğa kaydet</button>
+        <button type="button" class="secondary" id="editBtn">✏️ Cevabı düzenle</button>
+        <span id="approveStatus" class="hint"></span>
+      </div>`;
     document.getElementById("approveBtn").addEventListener("click", saveToCatalog);
+    document.getElementById("editBtn").addEventListener("click", openEditor);
   }
 
   async function saveToCatalog() {
@@ -726,6 +832,10 @@
     const note = document.getElementById("approveNote").value.trim();
     const statusSpan = document.getElementById("approveStatus");
     if (!approvedBy) { statusSpan.textContent = "Lütfen adınızı yazın."; return; }
+    if (document.getElementById("answerEditor")) {
+      statusSpan.textContent = "Önce düzenlemeyi uygulayın veya vazgeçin.";
+      return;
+    }
     const btn = document.getElementById("approveBtn");
     btn.disabled = true;
     statusSpan.textContent = "Kaydediliyor…";
@@ -971,28 +1081,20 @@
     } else if (evt.Type === "answer-unverified") {
       // Doğrulamasız mod (ör. Hızlı) ya da doğrulama tamamlanamadı: cevap uyarıyla gösterilir. Analist kontrol edip
       // onaylarsa kataloğa "doğrulanmamış" işaretiyle kaydedilebilir.
-      answerEl.className = "panel";
-      answerEl.innerHTML =
-        `<div class="catalog-header"><span class="badge stale">${escapeHtml(run.modeLabel || "Hızlı")} mod — doğrulanmadı</span> ` +
-        'Bu cevap koda karşı doğrulanmadı ve yanlış ya da eksik bilgi içerebilir. Kritik bir karar için ' +
-        'Dengeli veya Derin modla yeniden sorun.</div>' +
-        renderAnswer(evt.Text);
       run.hasAnswer = true;
       run.final = true;
       run.verifiedRun = false;
+      run.modelAnswer = evt.Text;
+      run.answerVerified = false;
       closeSteps();
-      lastAsk = { question: run.question, scopeId: run.scopeId, topicId: run.topicId, answer: evt.Text,
-                  mode: run.modeId, verified: false };
-      showApproveForm();
+      showRunAnswer(run);
     } else if (evt.Type === "answer") {
-      answerEl.className = "panel";
-      answerEl.innerHTML = renderAnswer(evt.Text);
       run.hasAnswer = true;
       run.final = true;
+      run.modelAnswer = evt.Text;
+      run.answerVerified = true;
       closeSteps();
-      lastAsk = { question: run.question, scopeId: run.scopeId, topicId: run.topicId, answer: evt.Text,
-                  mode: run.modeId, verified: true };
-      showApproveForm();
+      showRunAnswer(run);
     } else if (evt.Type === "usage") {
       run.usageText = evt.Text;
       renderUsage(evt.Text);
@@ -1133,17 +1235,27 @@
     try { res = await fetch(`/api/ask/${encodeURIComponent(saved.jobId)}/stream?after=0`); } catch { return; }
     if (!res.ok || !res.body) { forgetRun(); return; }   // süresi dolmuş veya sunucu yeniden başlamış
 
-    questionEl.value = saved.question || "";
-    if (saved.scopeId) scopeEl.value = saved.scopeId;
-    if (saved.topicId) topicEl.value = saved.topicId;
     const mode = modes.find((m) => m.id === saved.mode);
-    if (mode) { const radio = modesEl.querySelector(`input[name=mode][value="${CSS.escape(mode.id)}"]`); if (radio) radio.checked = true; }
-    if (catalogEnabled) loadCatalog();
+    if (!pageReloaded) {
+      questionEl.value = saved.question || "";
+      if (saved.scopeId) scopeEl.value = saved.scopeId;
+      if (saved.topicId) topicEl.value = saved.topicId;
+      if (mode) { const radio = modesEl.querySelector(`input[name=mode][value="${CSS.escape(mode.id)}"]`); if (radio) radio.checked = true; }
+      if (catalogEnabled) loadCatalog();
+    }
 
     const run = newRun({ question: saved.question, scopeId: saved.scopeId, topicId: saved.topicId,
       modeId: saved.mode, modeLabel: mode?.label || null });
     run.jobId = saved.jobId;
-    setBusy(true, "Önceki inceleme yükleniyor…");
+    if (pageReloaded) {
+      // Yenileme: form boş başlar; son inceleme kaybolmaz, üstteki şeritten ("Cevap hazır" / "Arka planda
+      // inceleniyor") açılabilir.
+      run.visible = false;
+      stepsEl.innerHTML = "";
+      updateRunPill();
+    } else {
+      setBusy(true, "Önceki inceleme yükleniyor…");
+    }
     await follow(run, res);
   }
 

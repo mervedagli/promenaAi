@@ -342,6 +342,13 @@ Katalog yapılandırılmamışsa uygulama katalogsuz çalışmaya devam eder.
 Kontrol amaçlı (model ve Cosmos kullanmadan): `POST /api/catalog/sources-preview` (`{ "answer": "...", "scopeId": "aggregated" }`)
 bir cevaptan hangi dayanakların izleneceğini gösterir.
 
+
+### Cevabı onaylamadan önce düzenleme
+Onay formundaki **✏️ Cevabı düzenle** ile cevabın analist bölümü düzenlenebilir (Markdown; "Önizle" ile görünüm
+kontrol edilir). "Teknik dayanaklar" bölümü değiştirilmez, çünkü kod değişikliği takibi oradaki referansları kullanır.
+Düzenlenmiş cevap kaydedildiğinde katalogda düzenlenmiş hali gösterilir; modelin ilk metni `originalAnswer` alanında
+saklanır ve kuralda "Onaylarken düzenlendi" notu görünür.
+
 ## Sınırlar ve bilinen konular
 
 - Pilot sürümde giriş/yetkilendirme yok; yalnızca iç ağda çalıştırın.

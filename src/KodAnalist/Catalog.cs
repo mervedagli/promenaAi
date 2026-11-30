@@ -35,6 +35,14 @@ public sealed class CatalogEntry
 
     [JsonIgnore] public bool IsVerified => Verified ?? true;
 
+    /// <summary>
+    /// Onaylayan, cevabı kaydetmeden önce düzenlediyse modelin ürettiği ilk metin. Düzenlenmediyse boştur.
+    /// "answer" her zaman analistlere gösterilen (düzenlenmiş) metindir.
+    /// </summary>
+    [JsonPropertyName("originalAnswer")] public string? OriginalAnswer { get; set; }
+
+    [JsonIgnore] public bool IsEdited => !string.IsNullOrEmpty(OriginalAnswer);
+
     /// <summary>Cevabın dayandığı kod parçaları ve onay anındaki parmak izleri.</summary>
     [JsonPropertyName("sources")] public List<SourceRef> Sources { get; set; } = [];
 }

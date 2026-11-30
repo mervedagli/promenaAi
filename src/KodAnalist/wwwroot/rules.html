@@ -239,7 +239,12 @@
   // ---- Durum: filtreler adres çubuğunda tutulur (bağlantı paylaşılabilir) ----
   const el = (id) => document.getElementById(id);
   const fields = ["q", "scope", "topic", "status", "verified", "approvedBy", "sort", "pageSize"];
-  const params = new URLSearchParams(location.search);
+  // Sayfa yenilendiyse (F5) arama ve filtreler sıfırlanır. Paylaşılan bir bağlantıyla açılışta filtreler uygulanır.
+  const pageReloaded = (() => {
+    try { return performance.getEntriesByType("navigation")[0]?.type === "reload"; } catch { return false; }
+  })();
+  if (pageReloaded && location.search) history.replaceState(null, "", "/rules");
+  const params = new URLSearchParams(pageReloaded ? "" : location.search);
   let page = Math.max(1, parseInt(params.get("page") || "1", 10) || 1);
   let openKey = params.get("open");   // "ihaleTipi|kayitId": sayfa açılınca bu kural açık gelsin
   const scopeLabels = {}, topicLabels = {};
@@ -381,7 +386,8 @@
         : `Dayandığı kod değişti; yeniden kontrol edilmeli:<ul>${data.changes.map((c) => `<li>${escapeHtml(c)}</li>`).join("")}</ul>`;
       const ask = new URLSearchParams({ question: x.question, scope: x.scopeId === "genel" ? "" : x.scopeId, topic: x.topicId || "" });
       const share = new URL(location.href); share.searchParams.set("open", div.dataset.key);
-      b.innerHTML = `<div class="rule-info">${status}${x.note ? `<div><strong>Not:</strong> ${escapeHtml(x.note)}</div>` : ""}</div>` +
+      const edited = x.originalAnswer ? '<div>Onaylayan, cevabı kaydetmeden önce düzenledi.</div>' : "";
+      b.innerHTML = `<div class="rule-info">${status}${edited}${x.note ? `<div><strong>Not:</strong> ${escapeHtml(x.note)}</div>` : ""}</div>` +
         renderAnswer(x.answer) +
         `<div class="rule-actions"><a class="btn${data.upToDate ? " secondary" : ""}" href="/?${ask}">Ana ekranda yeniden incele</a>` +
         `<button type="button" class="btn secondary" data-copy="${escapeHtml(share.toString())}">Bağlantıyı kopyala</button></div>`;
@@ -443,6 +449,9 @@
     for (const s of d.scopes) { el("scope").add(new Option(s.label, s.id)); scopeLabels[s.id] = s.label; }
     for (const t of d.topics) { el("topic").add(new Option(t.label, t.id)); topicLabels[t.id] = t.label; }
   }).catch(() => { }).finally(() => {
+    // Tarayıcı yenilemede form değerlerini kendisi geri koyabiliyor; yenilemede varsayılanlara döndür.
+    if (pageReloaded)
+      for (const f of fields) el(f).value = f === "sort" ? "newest" : f === "pageSize" ? "20" : "";
     for (const f of fields) {
       const v = params.get(f);
       if (v == null) continue;

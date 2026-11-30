@@ -246,6 +246,8 @@ app.MapPost("/api/catalog", async (SaveCatalogRequest req, CatalogService catalo
         ApprovedAt = DateTime.UtcNow,
         Mode = string.IsNullOrWhiteSpace(req.Mode) ? null : ResolveMode(req.Mode, false).Id,
         Verified = req.Verified ?? true,
+        // Onaylayan cevabı düzenlediyse modelin ilk metni de saklanır (kimin neyi değiştirdiği görülebilsin).
+        OriginalAnswer = !string.IsNullOrWhiteSpace(req.OriginalAnswer) && req.OriginalAnswer != req.Answer ? req.OriginalAnswer : null,
         Sources = tracker.ExtractSources(req.Answer, req.ScopeId),
     };
 
@@ -424,6 +426,6 @@ app.Run();
 public sealed record AskRequest(string Question, string? ScopeId = null, string? TopicId = null, bool FastMode = false, string? Mode = null);
 public sealed record EvidencePreviewRequest(string Draft, string? ScopeId = null, string? TopicId = null);
 public sealed record SaveCatalogRequest(string Question, string Answer, string? ApprovedBy, string? ScopeId = null, string? TopicId = null,
-    string? Note = null, string? Mode = null, bool? Verified = null);
+    string? Note = null, string? Mode = null, bool? Verified = null, string? OriginalAnswer = null);
 public sealed record SourcesPreviewRequest(string Answer, string? ScopeId = null);
 public sealed record CatalogMatchRequest(string Question, string? ScopeId = null, string? TopicId = null);
