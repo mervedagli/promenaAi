@@ -943,7 +943,7 @@
   function saveRun(run) {
     try {
       sessionStorage.setItem(RUN_KEY, JSON.stringify({ jobId: run.jobId, question: run.question, scopeId: run.scopeId,
-        topicId: run.topicId, mode: run.modeId }));
+        topicId: run.topicId, mode: run.modeId, hidden: !!run.keepHidden }));
     } catch { /* depolama kapalıysa yenilemede geri gelmez, başka etkisi yok */ }
   }
   function forgetRun() { try { sessionStorage.removeItem(RUN_KEY); } catch { /* yok say */ } }
@@ -967,6 +967,7 @@
   function showRun() {
     const run = currentRun;
     if (!run) return;
+    if (run.keepHidden) { run.keepHidden = false; if (run.jobId) saveRun(run); }   // analist açtı: artık normal inceleme
     answerFromCatalog = false;
     openEntryKey = null;
     markActiveEntry();
@@ -1231,12 +1232,21 @@
   async function resumeSavedRun() {
     const saved = savedRun();
     if (!saved?.jobId) return;
+    // Yenileme: biten inceleme tamamen unutulur (ekran temiz başlar). Süren inceleme yalnızca şeritte izlenir;
+    // analist şeritten açmadıkça sayfalar arası geçişte de ekrana kendiliğinden gelmez.
+    if (pageReloaded) {
+      try {
+        const st = await fetch(`/api/ask/${encodeURIComponent(saved.jobId)}/status`);
+        if (!st.ok || (await st.json()).completed) { forgetRun(); return; }
+      } catch { return; }
+    }
+    const keepHidden = pageReloaded || saved.hidden === true;
     let res;
     try { res = await fetch(`/api/ask/${encodeURIComponent(saved.jobId)}/stream?after=0`); } catch { return; }
     if (!res.ok || !res.body) { forgetRun(); return; }   // süresi dolmuş veya sunucu yeniden başlamış
 
     const mode = modes.find((m) => m.id === saved.mode);
-    if (!pageReloaded) {
+    if (!keepHidden) {
       questionEl.value = saved.question || "";
       if (saved.scopeId) scopeEl.value = saved.scopeId;
       if (saved.topicId) topicEl.value = saved.topicId;
@@ -1247,10 +1257,12 @@
     const run = newRun({ question: saved.question, scopeId: saved.scopeId, topicId: saved.topicId,
       modeId: saved.mode, modeLabel: mode?.label || null });
     run.jobId = saved.jobId;
-    if (pageReloaded) {
-      // Yenileme: form boş başlar; son inceleme kaybolmaz, üstteki şeritten ("Cevap hazır" / "Arka planda
-      // inceleniyor") açılabilir.
+    if (keepHidden) {
+      // Yenileme sonrası süren inceleme: form boş kalır; inceleme üstteki şeritten ("Arka planda inceleniyor" /
+      // "Cevap hazır") açılabilir.
       run.visible = false;
+      run.keepHidden = true;
+      saveRun(run);
       stepsEl.innerHTML = "";
       updateRunPill();
     } else {

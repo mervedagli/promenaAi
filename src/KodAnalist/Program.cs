@@ -406,6 +406,10 @@ app.MapPost("/api/ask", async (AskRequest request, AnalystAgent agent, ScopeServ
 });
 
 // Kopan bağlantıyı sürdürmek veya sayfa yenilenince cevabı geri getirmek için: "after" sırasından itibaren olaylar.
+// İncelemenin bitip bitmediği (sayfa yenilenince biten inceleme geri getirilmez, süren inceleme şeritte izlenir).
+app.MapGet("/api/ask/{id}/status", (string id, AskJobStore jobs) =>
+    jobs.Get(id) is { } job ? Results.Json(new { completed = job.Completed }) : Results.NotFound());
+
 app.MapGet("/api/ask/{id}/stream", async (string id, int? after, AskJobStore jobs, HttpContext http) =>
 {
     var job = jobs.Get(id);
