@@ -921,7 +921,27 @@
       `<details><summary>Aşama ayrıntısı</summary><div class="table-wrap"><table>` +
         `<tr><th>Aşama</th><th>İstek</th><th>Süre</th><th>Gönderilen girdi</th><th>Önbellekten</th>` +
         `<th>Tam fiyat / yazma</th><th>Faturalanan karşılığı</th><th>Çıktı</th></tr>${rows}</table></div>` +
-        `<p class="usage-note">Faturalanan karşılığı = tam fiyat girdi + önbelleğe yazma × 1,25 (1 saatlik yazma × 2) + önbellekten okuma × 0,1.</p></details>`;
+        `<p class="usage-note">Faturalanan karşılığı = tam fiyat girdi + önbelleğe yazma × 1,25 (1 saatlik yazma × 2) + önbellekten okuma × 0,1.</p></details>` +
+      toolDetails(data.phases);
+  }
+
+  // Konuşmayı en çok büyüten araç çıktıları ve tur tur gönderilen girdi (token azaltma ölçümü için).
+  function toolDetails(phases) {
+    const tools = phases.flatMap(p => p.topTools || []).sort((a, b) => b.chars - a.chars).slice(0, 8);
+    const turns = phases.flatMap(p => p.turns || []);
+    if (!tools.length && !turns.length) return "";
+    const calls = phases.reduce((a, p) => a + (p.toolCalls || 0), 0);
+    const chars = phases.reduce((a, p) => a + (p.toolChars || 0), 0);
+    const repeated = phases.reduce((a, p) => a + (p.repeatedReads || 0), 0);
+    const toolRows = tools.map(t => `<tr><td>${escapeHtml(t.name)}</td><td style="text-align:left">${escapeHtml(t.target || "")}</td>` +
+      `<td>≈ ${fmtTokens(Math.round(t.chars / 4))}</td><td>${t.repeated ? "tekrar, gönderilmedi" : ""}</td></tr>`).join("");
+    const turnRows = turns.map((t, i) => `<tr><td>${i + 1}</td><td>${t.input.toLocaleString("tr-TR")}</td>` +
+      `<td>${t.cached.toLocaleString("tr-TR")}</td><td>${t.output.toLocaleString("tr-TR")}</td></tr>`).join("");
+    return `<details><summary>Okumalar ve turlar (${calls} araç çağrısı, ≈ ${fmtTokens(Math.round(chars / 4))} kod` +
+      (repeated ? `, ${repeated} tekrar okuma engellendi` : "") + `)</summary>` +
+      `<p class="usage-note">Her araç çıktısı sonraki her turda yeniden gönderilir; en büyükleri:</p>` +
+      `<div class="table-wrap"><table><tr><th>Araç</th><th style="text-align:left">Hedef</th><th>Boyut</th><th></th></tr>${toolRows}</table></div>` +
+      `<div class="table-wrap"><table><tr><th>Tur</th><th>Gönderilen girdi</th><th>Önbellekten</th><th>Çıktı</th></tr>${turnRows}</table></div></details>`;
   }
 
   function setBusy(busy, text) {

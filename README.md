@@ -91,9 +91,9 @@ Katalogda cevap yoksa modelin ne kadar titiz (ve ne kadar uzun) çalışacağın
 
 | Mod | Düşünme | 1. aşama araç turu | Doğrulama | Hedef süre |
 |---|---|---|---|---|
-| **Hızlı** | low | 10 | yok (cevap "doğrulanmamış" işaretlenir) | 1–2 dk |
-| **Dengeli** (varsayılan) | medium | 20 | kanıt paketiyle tek çağrı, ek okuma yok | 3–4 dk |
-| **Derin** | high | 40 | kanıt paketi + en fazla 8 ek okuma | 8–10 dk |
+| **Hızlı** | low | 6 | yok (cevap "doğrulanmamış" işaretlenir) | 1–2 dk |
+| **Dengeli** (varsayılan) | medium | 12 | kanıt paketiyle tek çağrı, ek okuma yok | 3–4 dk |
+| **Derin** | high | 24 | kanıt paketi + en fazla 8 ek okuma | 8–10 dk |
 
 Süreler hedeftir; gerçek süre sorunun karmaşıklığına ve modele bağlıdır. Her cevabın altında mod, süre ve token özeti
 görünür; ayarları bu değerlere bakarak `appsettings.json` → `AnswerModes` bölümünden değiştirebilirsiniz:
@@ -103,6 +103,20 @@ görünür; ayarları bu değerlere bakarak `appsettings.json` → `AnswerModes`
 - `Verify`: `none`, `single` veya `tools`; `VerifyMaxToolTurns` yalnızca `tools` ile kullanılır.
 - `Deployment` (isteğe bağlı): bu mod için Foundry'de farklı bir model dağıtımı (ör. Hızlı mod için daha hızlı bir model).
 - `Default`: ekranda varsayılan seçili mod.
+
+### Girdi token'ını azaltma
+
+Ekrandaki "gönderilen girdi" tek bir isteğin boyutu değil, sorunun tüm turlarının toplamıdır: her tur konuşmanın
+tamamını (o ana kadar okunan bütün kodu) yeniden gönderir. Bu yüzden asıl belirleyici tur sayısı ve araç çıktılarının
+büyüklüğüdür. Uygulamada:
+
+- **Araç çıktısı üst sınırı 10.000 karakterdir** (önceden 20.000). Büyük bir okuma sonraki her turda yeniden gider.
+- **Tekrar okuma engellenir.** `read_file` / `read_method` ile istenen satırlar konuşmada zaten varsa (başlangıç paketi,
+  önceki bir okuma veya ek kanıt paketi) kod tekrar gönderilmez; modele "bu kod zaten konuşmada var" notu döner.
+- **Tur sınırları düşürüldü** (Hızlı 6, Dengeli 12, Derin 24) ve modele sorunun başında araç bütçesi söylenir.
+- **Ölçüm:** cevabın altındaki "Okumalar ve turlar" bölümü en büyük araç çıktılarını, engellenen tekrar okumaları ve
+  tur tur gönderilen girdiyi gösterir; aynı bilgiler uygulama loguna da yazılır. `ModelKarsilastirma` aracının
+  `cevaplar.md` tablosunda araç çağrısı, araç çıktısı ve engellenen tekrar sütunları vardır.
 
 ## GPT ile karşılaştırma (deneme)
 

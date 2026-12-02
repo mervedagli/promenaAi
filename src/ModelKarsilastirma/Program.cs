@@ -89,10 +89,10 @@ var md = new StringBuilder();
 md.AppendLine($"# Model karşılaştırması ({DateTime.Now:dd.MM.yyyy HH:mm})");
 md.AppendLine($"İhale tipi: {scope}{(topic.Length > 0 ? ", konu: " + topic : "")} · her soru her modda {repeat} kez · katalog atlandı");
 md.AppendLine();
-md.AppendLine("| Soru | Mod | Deneme | Sonuç | Süre (sn) | İstek | Girdi | Önbellekten | Çıktı | Maliyet ($) |");
-md.AppendLine("|---|---|---|---|---|---|---|---|---|---|");
+md.AppendLine("| Soru | Mod | Deneme | Sonuç | Süre (sn) | İstek | Girdi | Önbellekten | Çıktı | Araç çağrısı | Araç çıktısı (≈token) | Engellenen tekrar | Maliyet ($) |");
+md.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|---|---|");
 foreach (var x in results)
-    md.AppendLine($"| {x.QuestionNo} | {x.ModeLabel} | {x.Run} | {x.Outcome} | {x.Seconds:F0} | {x.Requests} | {x.InputTokens:N0} | {x.CacheReadTokens:N0} | {x.OutputTokens:N0} | {x.CostUsd:F2} |");
+    md.AppendLine($"| {x.QuestionNo} | {x.ModeLabel} | {x.Run} | {x.Outcome} | {x.Seconds:F0} | {x.Requests} | {x.InputTokens:N0} | {x.CacheReadTokens:N0} | {x.OutputTokens:N0} | {x.ToolCalls} | {x.ToolOutputTokens:N0} | {x.RepeatedReads} | {x.CostUsd:F2} |");
 md.AppendLine();
 md.AppendLine("| Mod | Soru başına ortalama ($) | Ortalama süre (sn) | Ortalama istek | Doğrulanmış cevap |");
 md.AppendLine("|---|---|---|---|---|");
@@ -166,7 +166,7 @@ static async Task<RunResult> AskAsync(HttpClient http, string question, int no, 
 
     return new RunResult(no, question, mode, label, run, error != null && answer == null ? "hata" : outcome,
         (DateTime.UtcNow - started).TotalSeconds, Sum("requests"), uncached + write + read, read, write, output, Math.Round(cost, 4),
-        answer ?? ("HATA: " + error), error);
+        answer ?? ("HATA: " + error), error, Sum("toolCalls"), Sum("toolChars") / 4, Sum("repeatedReads"));
 }
 
 static Dictionary<string, string> ParseArgs(string[] a)
@@ -199,4 +199,4 @@ static string ReadPassword(string label)
 
 record RunResult(int QuestionNo, string Question, string Mode, string ModeLabel, int Run, string Outcome, double Seconds,
     long Requests, long InputTokens, long CacheReadTokens, long CacheWriteTokens, long OutputTokens, double CostUsd,
-    string Answer, string? Error);
+    string Answer, string? Error, long ToolCalls = 0, long ToolOutputTokens = 0, long RepeatedReads = 0);

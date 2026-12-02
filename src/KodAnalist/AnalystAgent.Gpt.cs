@@ -138,12 +138,9 @@ public sealed partial class AnalystAgent
                         input = [];
                     }
                     await emit(new AgentEvent("step", DescribeToolCall(name, input)));
-                    var toolTimer = System.Diagnostics.Stopwatch.StartNew();
-                    (result, var isError) = input.Count == 0 && arguments.Trim() is not ("{}" or "")
-                        ? ("HATA: Araç parametreleri geçerli JSON değil.", true)
-                        : ExecuteTool(name, input, scope);
-                    usage.ToolSeconds += toolTimer.Elapsed.TotalSeconds;
-                    if (!isError) seen?.AppendLine(result);
+                    result = input.Count == 0 && arguments.Trim() is not ("{}" or "")
+                        ? "HATA: Araç parametreleri geçerli JSON değil."
+                        : RunTool(name, input, scope, usage, seen).Result;
                 }
                 conv.Input.Add(new JsonObject { ["type"] = "function_call_output", ["call_id"] = callId, ["output"] = result });
             }

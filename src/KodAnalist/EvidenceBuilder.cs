@@ -91,7 +91,7 @@ public sealed partial class EvidenceBuilder(CodeTools tools, CodeMapService code
     private static partial Regex ReadResultRegex();
 
     /// <summary>Konuşmadaki paket ve okuma başlıklarından, hangi dosyanın hangi satırlarının zaten gönderildiğini çıkarır.</summary>
-    private static Dictionary<(string Repo, string Path), List<(int A, int B)>> ParseCovered(string text)
+    internal static Dictionary<(string Repo, string Path), List<(int A, int B)>> ParseCovered(string text)
     {
         var covered = new Dictionary<(string, string), List<(int, int)>>();
         foreach (var m in PackBlockRegex().Matches(text).Concat(ReadResultRegex().Matches(text)))
@@ -103,7 +103,7 @@ public sealed partial class EvidenceBuilder(CodeTools tools, CodeMapService code
         return covered;
     }
 
-    private static bool IsCovered(Dictionary<(string Repo, string Path), List<(int A, int B)>>? covered,
+    internal static bool IsCovered(Dictionary<(string Repo, string Path), List<(int A, int B)>>? covered,
         string repo, string path, int start, int end)
     {
         if (covered == null || !covered.TryGetValue((repo, path), out var list)) return false;

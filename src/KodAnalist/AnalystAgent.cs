@@ -18,7 +18,8 @@ public sealed partial class AnalystAgent(
     ILogger<AnalystAgent> logger)
 {
     // Araç çıktısı konuşmaya eklenir ve sonraki her adımda yeniden gönderilir; küçük tutmak maliyeti doğrudan düşürür.
-    private const int MaxToolResultChars = 20_000;
+    // 20.000'den 10.000'e indirildi: tek bir büyük okuma (≈5K token) sonraki her turda yeniden gönderiliyordu.
+    private const int MaxToolResultChars = 10_000;
     private const int MaxMethodBodies = 4;
 
     /// <param name="mode">
@@ -65,11 +66,11 @@ public sealed partial class AnalystAgent(
         List<ContentBlockParam> firstContent = [];
         if (shared.Length > 0)
             firstContent.Add(new TextBlockParam { Text = shared.ToString(), CacheControl = SharedCache() });
-        firstContent.Add(new TextBlockParam { Text = "## Soru\n" + question });
+        firstContent.Add(new TextBlockParam { Text = "## Soru\n" + question + BudgetNote(mode.MaxToolTurns) });
         List<MessageParam> conversation = [new UserMessageParam { Content = firstContent }];
 
         // GPT karşılaştırma modu: aynı paketler, araçlar ve doğrulama; yalnızca model çağrısı Responses API'ye gider.
-        var gpt = mode.IsOpenAi ? new GptConversation(shared.ToString(), question, scope) : null;
+        var gpt = mode.IsOpenAi ? new GptConversation(shared.ToString(), question + BudgetNote(mode.MaxToolTurns), scope) : null;
 
         // Konuşmaya giren tüm kod (başlangıç paketi + araç sonuçları): doğrulamada aynı kodu tekrar göndermemek için.
         var seen = new StringBuilder(shared.ToString());
@@ -103,14 +104,15 @@ public sealed partial class AnalystAgent(
 
         // "single": ek okuma yok, kanıtla tek model çağrısı. "tools": birkaç ek okumaya izin verilir.
         var verifyTurns = mode.Verify == "single" ? 0 : mode.VerifyMaxToolTurns;
+        seen.AppendLine(pack);
         if (gpt != null) gpt.AddUserText(BuildVerificationRequest(pack, toolsAllowed: verifyTurns > 0));
         else conversation.Add(new UserMessageParam { Content = BuildVerificationRequest(pack, toolsAllowed: verifyTurns > 0) });
         LoopResult verified;
         try
         {
             verified = gpt != null
-                ? await RunGptLoopAsync(systemPrompt, gpt, scope, verifyTurns, mode, emit, ct, verifyUsage, null)
-                : await RunLoopAsync(systemPrompt, conversation, scope, verifyTurns, mode, emit, ct, verifyUsage);
+                ? await RunGptLoopAsync(systemPrompt, gpt, scope, verifyTurns, mode, emit, ct, verifyUsage, seen)
+                : await RunLoopAsync(systemPrompt, conversation, scope, verifyTurns, mode, emit, ct, verifyUsage, seen: seen);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -159,6 +161,13 @@ public sealed partial class AnalystAgent(
 
     private sealed record LoopResult(bool Success, string Text);
 
+    public sealed record ToolStat(string Name, string Target, int Chars, bool Repeated);
+
+    /// <summary>Modele araç bütçesini baştan söyler: okumalarını planlayıp az turda bitirmesi için.</summary>
+    private static string BudgetNote(int maxTurns) => maxTurns <= 0 ? "" :
+        $"\n\n(Bu soru için en fazla {maxTurns} araç adımın var. Bağımsız okumaları aynı adımda birlikte iste; " +
+        "elindeki kod cevap için yetiyorsa daha fazla okuma yapmadan cevabı yaz.)";
+
     /// <summary>Bir soruda harcanan token'ların dökümü (faturalama 4 ayrı kalemden oluşur).</summary>
     public sealed class UsageTotals
     {
@@ -170,6 +179,12 @@ public sealed partial class AnalystAgent(
         public long OutputTokens;         // çıktı (düşünme dahil)
         public double ModelSeconds;       // model isteklerinde geçen toplam süre
         public double ToolSeconds;        // araçlarda (okuma, arama) geçen toplam süre
+
+        /// <summary>Her model isteğinin girdi/çıktısı: konuşmanın tur tur nasıl büyüdüğünü gösterir.</summary>
+        public List<(long Input, long Cached, long Output)> Turns { get; } = [];
+
+        /// <summary>Her araç çağrısının çıktı boyutu: konuşmayı en çok hangi okumaların büyüttüğünü gösterir.</summary>
+        public List<ToolStat> Tools { get; } = [];
 
         public long TotalInput => InputTokens + CacheWriteTokens + CacheReadTokens;
 
@@ -192,6 +207,13 @@ public sealed partial class AnalystAgent(
             uncached = InputTokens,
             billedInput = BilledInputEquivalent,
             output = OutputTokens,
+            toolCalls = Tools.Count,
+            toolChars = Tools.Sum(t => (long)t.Chars),
+            repeatedReads = Tools.Count(t => t.Repeated),
+            // En büyük araç çıktıları: bunlar sonraki her turda yeniden gönderilir.
+            topTools = Tools.OrderByDescending(t => t.Chars).Take(8)
+                .Select(t => new { name = t.Name, target = t.Target, chars = t.Chars, repeated = t.Repeated }),
+            turns = Turns.Select(t => new { input = t.Input, cached = t.Cached, output = t.Output }),
         };
 
         public void Add(Usage usage)
@@ -202,6 +224,8 @@ public sealed partial class AnalystAgent(
             CacheWrite1hTokens += usage.CacheCreation?.Ephemeral1hInputTokens ?? 0;
             CacheReadTokens += usage.CacheReadInputTokens ?? 0;
             OutputTokens += usage.OutputTokens;
+            Turns.Add((usage.InputTokens + (usage.CacheCreationInputTokens ?? 0) + (usage.CacheReadInputTokens ?? 0),
+                usage.CacheReadInputTokens ?? 0, usage.OutputTokens));
         }
 
         /// <summary>GPT (Responses API) kullanımı: önbelleğe yazma ayrı raporlanmaz; önbellekte olmayan girdi tam fiyat sayılır.</summary>
@@ -211,6 +235,7 @@ public sealed partial class AnalystAgent(
             InputTokens += Math.Max(0, inputTokens - cachedTokens);
             CacheReadTokens += cachedTokens;
             OutputTokens += outputTokens;
+            Turns.Add((inputTokens, cachedTokens, outputTokens));
         }
 
         public override string ToString() =>
@@ -305,10 +330,7 @@ public sealed partial class AnalystAgent(
                     else
                     {
                         await emit(new AgentEvent("step", DescribeToolCall(toolUse.Name, toolUse.Input)));
-                        var toolTimer = System.Diagnostics.Stopwatch.StartNew();
-                        (result, isError) = ExecuteTool(toolUse.Name, toolUse.Input, scope);
-                        usage.ToolSeconds += toolTimer.Elapsed.TotalSeconds;
-                        if (!isError) seen?.AppendLine(result);
+                        (result, isError) = RunTool(toolUse.Name, toolUse.Input, scope, usage, seen);
                     }
                     toolResults.Add(new ToolResultBlockParam
                     {
@@ -347,6 +369,52 @@ public sealed partial class AnalystAgent(
 
         return new LoopResult(false,
             $"İnceleme {maxTurns} adımda tamamlanamadı. Soruyu daha dar bir kapsamla sormayı deneyin.");
+    }
+
+    /// <summary>
+    /// Aracı çalıştırır, süresini ve çıktı boyutunu kaydeder. Okunan kod konuşmada zaten varsa (başlangıç paketi,
+    /// önceki okuma veya ek kanıt paketi) aynı satırlar tekrar gönderilmez; modele kısa bir not döner.
+    /// </summary>
+    private (string Result, bool IsError) RunTool(string name, IReadOnlyDictionary<string, JsonElement> input,
+        AnalysisScope scope, UsageTotals usage, StringBuilder? seen)
+    {
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        var (result, isError) = ExecuteTool(name, input, scope);
+        var repeated = false;
+        if (!isError && seen != null && name is ("read_file" or "read_method") && AlreadyInConversation(result, seen) is { } where)
+        {
+            repeated = true;
+            result = $"Bu kod ({where}) konuşmada zaten var (başlangıç paketinde, ek kanıt paketinde veya önceki bir okumada); " +
+                     "tekrar gönderilmedi. Yukarıdaki metni kullan.";
+        }
+        usage.ToolSeconds += timer.Elapsed.TotalSeconds;
+        string Val(string key) => input.TryGetValue(key, out var v) ? v.ToString() : "";
+        var target = name switch
+        {
+            "read_file" => $"{Val("repo")}/{Val("path")}" + (input.ContainsKey("start_line") ? $":{Val("start_line")}-{Val("end_line")}" : ""),
+            "search_code" => $"{Val("repo")} → {Val("pattern")}",
+            "find_files" => $"{Val("repo")} → {Val("name_pattern")}",
+            "list_directory" => $"{Val("repo")}/{Val("path")}",
+            "map_find" => Val("text"),
+            _ => Val("target"),
+        };
+        usage.Tools.Add(new ToolStat(name, target, result.Length, repeated));
+        logger.LogInformation("Araç {Name} {Target}: {Chars:N0} karakter{Repeated}", name, target, result.Length, repeated ? " (tekrar, gönderilmedi)" : "");
+        if (!isError && !repeated) seen?.AppendLine(result);
+        return (result, isError);
+    }
+
+    /// <summary>Okuma sonucundaki tüm dosya aralıkları konuşmada zaten varsa ilkini döndürür; yoksa null.</summary>
+    private static string? AlreadyInConversation(string result, StringBuilder seen)
+    {
+        var ranges = EvidenceBuilder.ParseCovered(result);
+        if (ranges.Count == 0) return null;
+        var covered = EvidenceBuilder.ParseCovered(seen.ToString());
+        foreach (var ((repo, path), list) in ranges)
+            foreach (var (a, b) in list)
+                if (!EvidenceBuilder.IsCovered(covered, repo, path, a, b)) return null;
+        var first = ranges.First();
+        return $"{first.Key.Repo}/{first.Key.Path}:{first.Value[0].A}-{first.Value[0].B}";
     }
 
     private (string Result, bool IsError) ExecuteTool(string name, IReadOnlyDictionary<string, JsonElement> input, AnalysisScope scope)
