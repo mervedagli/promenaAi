@@ -19,10 +19,13 @@ var agentOptions = builder.Configuration.GetSection("Agent").Get<AgentOptions>()
 var answerModes = builder.Configuration.GetSection("AnswerModes").Get<List<AnswerModeOptions>>() is { Count: > 0 } configuredModes
     ? configuredModes
     : AnswerModeOptions.Defaults(agentOptions);
-// GPT karşılaştırma modu: "OpenAI" bölümü doldurulmadıysa "openai" modları ekranda gösterilmez.
 var openAi = builder.Configuration.GetSection("OpenAI").Get<OpenAiOptions>() ?? new OpenAiOptions();
 openAi.ApiKey ??= Environment.GetEnvironmentVariable("OPENAI_FOUNDRY_API_KEY");
-if (!openAi.Enabled) answerModes = answerModes.Where(m => !m.IsOpenAi).ToList();
+// Bu dalda (gpt-modlar) soru cevaplayan bütün modlar GPT'dir: bağlantı ayarı yoksa uygulama açıklamalı bir hatayla durur.
+if (!openAi.Enabled && answerModes.Any(m => m.IsOpenAi))
+    throw new InvalidOperationException("OpenAI:Endpoint ve OpenAI:Deployment ayarları boş. Bu dalda Hızlı / Dengeli / Derin modları GPT ile " +
+        "çalışır; appsettings.Local.json dosyasına OpenAI bölümünü ekleyin (örnek: appsettings.Local.example.json) ve anahtarı " +
+        "user-secrets'a (OpenAI:ApiKey) veya OPENAI_FOUNDRY_API_KEY ortam değişkenine koyun.");
 var defaultMode = answerModes.FirstOrDefault(m => m.Default) ?? answerModes[0];
 AnswerModeOptions ResolveMode(string? id, bool fastMode) =>
     answerModes.FirstOrDefault(m => string.Equals(m.Id, id, StringComparison.OrdinalIgnoreCase))

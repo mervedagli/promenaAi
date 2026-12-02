@@ -8,7 +8,7 @@
 //   --url       Uygulamanın adresi (varsayılan http://localhost:5062)
 //   --scope     İhale tipi kimliği (varsayılan aggregated = İngiliz – Grup Toplamlı)
 //   --topic     Konu kimliği (varsayılan yok)
-//   --modes     Karşılaştırılacak modlar, virgülle (varsayılan balanced,gpt)
+//   --modes     Karşılaştırılacak modlar, virgülle (varsayılan fast,balanced,deep)
 //   --repeat    Her soru her modda kaç kez sorulsun (varsayılan 2; tutarlılık için)
 //   --questions Soru dosyası (varsayılan sorular.txt)
 //   --out       Sonuç klasörü (varsayılan sonuclar/<tarih-saat>)
@@ -23,7 +23,7 @@ var opts = ParseArgs(args);
 var baseUrl = opts.GetValueOrDefault("url", "http://localhost:5062").TrimEnd('/');
 var scope = opts.GetValueOrDefault("scope", "aggregated");
 var topic = opts.GetValueOrDefault("topic", "");
-var modes = opts.GetValueOrDefault("modes", "balanced,gpt").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+var modes = opts.GetValueOrDefault("modes", "fast,balanced,deep").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 var repeat = int.Parse(opts.GetValueOrDefault("repeat", "2"), CultureInfo.InvariantCulture);
 var questionsFile = opts.GetValueOrDefault("questions", Path.Combine(AppContext.BaseDirectory, "sorular.txt"));
 var outDir = opts.GetValueOrDefault("out", Path.Combine("sonuclar", DateTime.Now.ToString("yyyyMMdd-HHmm", CultureInfo.InvariantCulture)));
@@ -158,7 +158,8 @@ static async Task<RunResult> AskAsync(HttpClient http, string question, int no, 
 
     var phases = usage?["phases"] as JsonArray ?? [];
     long Sum(string key) => phases.Sum(p => p?[key]?.GetValue<long>() ?? 0);
-    var gpt = mode.StartsWith("gpt", StringComparison.OrdinalIgnoreCase);
+    // gpt-modlar dalında bütün modlar GPT ile çalışır; fiyatlar GPT'ye göre hesaplanır.
+    var gpt = true;
     long uncached = Sum("uncached"), read = Sum("cacheRead"), write = Sum("cacheWrite"), write1h = Sum("cacheWrite1h"), output = Sum("output");
     var cost = gpt
         ? (uncached * 2.0 + read * 0.10 + output * 10.0) / 1e6

@@ -118,10 +118,20 @@ büyüklüğüdür. Uygulamada:
   tur tur gönderilen girdiyi gösterir; aynı bilgiler uygulama loguna da yazılır. `ModelKarsilastirma` aracının
   `cevaplar.md` tablosunda araç çağrısı, araç çıktısı ve engellenen tekrar sütunları vardır.
 
-## GPT ile karşılaştırma (deneme)
+## Yalnızca GPT (gpt-modlar dalı)
 
-`gpt-deneme` dalında, Claude ile aynı akışı (başlangıç paketi, araçlar, ek kanıt paketi, doğrulama) GPT ile çalıştıran
-bir **"GPT (deneme)"** modu var. Ayarları Dengeli ile aynı; yalnızca model çağrısı Foundry'deki OpenAI Responses API'sine gider.
+Bu dalda soru cevaplayan bütün modlar **GPT** ile çalışır. Akış Claude'la aynıdır (başlangıç paketi, araçlar, ek kanıt
+paketi, doğrulama); yalnızca model çağrısı Foundry'deki OpenAI Responses API'sine gider. Modlar:
+
+| Mod | Düşünme (`reasoning.effort`) | 1. aşama araç turu | Doğrulama |
+|---|---|---|---|
+| **Hızlı** | low | 6 | yok (cevap "doğrulanmamış" işaretlenir) |
+| **Dengeli** (varsayılan) | medium | 12 | kanıt paketiyle tek çağrı, ek okuma yok |
+| **Derin** | high | 24 | kanıt paketi + en fazla 8 ek okuma |
+
+Ayarlar Claude modlarıyla aynıdır; `appsettings.json` → `AnswerModes` içindeki `"Provider": "openai"` modu GPT'ye
+yönlendirir. GPT'de `xhigh` / `max` yoktur, bunlar `high` olarak gönderilir. Doküman soruları (Dokümanlar sayfası)
+Claude ile çalışmaya devam eder; bu yüzden `Foundry` ayarları da gerekir.
 
 1. `appsettings.Local.json` içine:
    ```json
@@ -134,15 +144,14 @@ bir **"GPT (deneme)"** modu var. Ayarları Dengeli ile aynı; yalnızca model ç
    ```
    dotnet user-secrets set "OpenAI:ApiKey" "<anahtar>" --project src/KodAnalist
    ```
-3. Uygulama çalışırken ayrı bir terminalde aynı soruları iki modla, ikişer kez sor:
+3. Üç modu aynı sorularla ölçmek için, uygulama çalışırken ayrı bir terminalde:
    ```
    dotnet run --project src/ModelKarsilastirma -- --url http://localhost:5062 --scope aggregated
    ```
-   Sorular `src/ModelKarsilastirma/sorular.txt` dosyasında. Katalog atlanır; sonuçlar `sonuclar/<tarih>/` klasörüne
-   yazılır: `cevaplar.md` (özet tablo ve cevaplar yan yana), `sonuclar.json` (tam veri). Klasör git'e gönderilmez.
+   Varsayılan modlar `fast,balanced,deep`; sorular `src/ModelKarsilastirma/sorular.txt` dosyasında. Sonuçlar
+   `sonuclar/<tarih>/` klasörüne yazılır (git'e gönderilmez). Maliyet GPT fiyatlarıyla hesaplanır.
 
-`OpenAI` bölümü boşsa GPT modu ekranda görünmez. GPT, önbelleğe yazmayı ayrı raporlamadığı için maliyet hesabında
-önbellekte olmayan girdi tam fiyat sayılır.
+`OpenAI` bölümü boşsa uygulama açılmaz ve hangi ayarın eksik olduğunu söyler.
 
 ## Yeni bir bilgisayarda kurulum
 
