@@ -184,6 +184,12 @@ public sealed class CatalogOptions
     public string Container { get; set; } = "rules";
 
     /// <summary>
+    /// Denetim kayıtları (ör. kural silme: kim, ne zaman, silinen içeriğin tam kopyası). Aynı veritabanında,
+    /// bölümleme anahtarı "/scopeId". Silinen kural gerekirse buradaki kopyadan geri getirilebilir.
+    /// </summary>
+    public string AuditContainer { get; set; } = "audit";
+
+    /// <summary>
     /// "Sor"a basıldığında, bu benzerliğin (0-1) üstündeki ve kodu değişmemiş onaylı kural model çağrılmadan
     /// doğrudan açılır. 1'den büyük bir değer otomatik açmayı kapatır (yalnızca öneri listesi gösterilir).
     /// </summary>
@@ -209,6 +215,32 @@ public sealed class ScopeDefinition
     /// Konu kalıplarındaki "{Keyword}" bununla değiştirilir (ör. Generate{Keyword}ReportProcess).
     /// </summary>
     public string? Keyword { get; set; }
+
+    /// <summary>Süreç ailesi: "auction" (ihaleler), "rfq" (Hızlı / Gelişmiş RFQ), "rfi". Konu listesi buna göre süzülür.</summary>
+    public string Family { get; set; } = "auction";
+
+    /// <summary>
+    /// Konu giriş noktalarının (controller metotları) seçildiği sınıf kalıbı. Boşsa <see cref="TypePattern"/>.
+    /// Ör. Gelişmiş RFQ arka uçta Hızlı RFQ servislerini paylaşır (TypePattern ikisini de kapsar), ama ekran
+    /// giriş noktaları yalnızca AdvancedRfq* controller'larıdır.
+    /// </summary>
+    public string? EndpointTypePattern { get; set; }
+
+    /// <summary>
+    /// Soruda bu tipi gösteren ifadeler (ör. "grup toplamlı"). Model çağrılmadan önce soru başka bir tipi
+    /// soruyorsa analist uyarılır. Büyük/küçük harf ve Türkçe karakter farkı gözetilmez.
+    /// </summary>
+    public string[] Aliases { get; set; } = [];
+}
+
+/// <summary>
+/// Birden çok tipi birlikte gösteren genel ifade (ör. "rfq" → Hızlı ve Gelişmiş RFQ, "ingiliz" → dört İngiliz tipi).
+/// Soruda yalnızca genel ifade geçiyorsa seçili tip bu gruptaysa soru kabul edilir.
+/// </summary>
+public sealed class ScopeAliasGroup
+{
+    public string[] Aliases { get; set; } = [];
+    public string[] ScopeIds { get; set; } = [];
 }
 
 /// <summary>Ekrandaki "konu" seçimi. Akışın giriş noktalarını (controller metotları) bulmak için kullanılır.</summary>
@@ -233,6 +265,18 @@ public sealed class TopicDefinition
 
     /// <summary>Modele verilen kısa açıklama: bu konuda koda nereden bakılmalı.</summary>
     public string? Description { get; set; }
+
+    /// <summary>Konunun geçerli olduğu süreç aileleri (<see cref="ScopeDefinition.Family"/>). Boşsa tüm aileler.</summary>
+    public string[] Families { get; set; } = [];
+
+    /// <summary>
+    /// Soruda bu konuyu açıkça gösteren ifadeler (ör. "rezerv"). Soru yalnızca seçilmemiş konuların ifadelerini
+    /// içeriyorsa model çağrılmadan analist uyarılır. Yalnızca ayırt edici ifadeler yazılmalı.
+    /// </summary>
+    public string[] Aliases { get; set; } = [];
+
+    public bool AppliesTo(ScopeDefinition? scope) =>
+        Families.Length == 0 || scope == null || Families.Contains(scope.Family, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Kavram konusu (ör. baz fiyat, ağırlıklandırma): koddaki adlarını seçen düzenli ifade (ör. "BasePrice").

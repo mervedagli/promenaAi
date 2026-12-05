@@ -1,0 +1,65 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
+namespace KodAnalist;
+
+/// <summary>
+/// Sorunun biçimini kurallarla belirler (model kullanılmaz). Kapalı uçlu (evet/hayır) sorular — "Brezilya ihalede baz
+/// fiyat var mı?", "Rezerv fiyat tedarikçiye gösterilir mi?" — kısa cevap ister; modele bu yönde ek talimat verilir.
+/// Soruda "nasıl", "neden", "hangi", "açıkla" gibi açık uçlu bir ifade varsa soru açık uçlu sayılır (uzun cevap normaldir).
+/// </summary>
+public static partial class QuestionShape
+{
+    private static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");
+
+    // Türkçe soru eki ayrı yazılır: mı / mi / mu / mü ve çekimli halleri (mısın, midir, müdür, mıyız…).
+    [GeneratedRegex(@"(^|\s)m[ıiuü](s[ıiuü]n([ıiuü]z)?|d[ıiuü]r|y[ıiuü]m|y[ıiuü]z|l[ıiuü])?(?=\s|[?.!,;:]|$)")]
+    private static partial Regex YesNoParticle();
+
+    // Bitişik yazılmış soru eki. Kelime sonundaki "mi/mı" çok sık (sistemi, kalemi), bu yüzden yalnızca güvenli durumlar:
+    // a) fiil + ek: "gösterilirmi", "yapılıyormu", "verilebilirmi", "olurmu", "gerekirmi" (geniş zaman / -yor / -abilir)
+    // b) sık kalıplar: "varmı", "yokmu", "mümkünmü", "zorunlumu", "doğrumu", "aynımı"
+    // c) sorunun son kelimesi ek ile bitiyor ve ardından "?" geliyor: "…tedarikçiye açıkmı?"
+    [GeneratedRegex(@"\b(?!yirmi\b)\w*(yor|[ıiuü]r|[ae]r|[ae]bil[ıi]r|[ıiuü]l[ıiuü]r)m[ıiuü](d[ıiuü]r|s[ıiuü]n([ıiuü]z)?)?\b|" +
+                    @"\b(var|yok|mümkün|zorunlu|gerekli|doğru|aynı|açık|kapalı|aktif|pasif|geçerli|uygun)m[ıiuü]\b|" +
+                    @"\w{3,}m[ıiuü]\s*\?+\s*$")]
+    private static partial Regex AttachedParticle();
+
+    // Açık uçlu soru ifadeleri: bunlardan biri varsa soru detay ister.
+    [GeneratedRegex(@"(^|[\s,(])(nasıl|neden|niçin|niye|hangi|ne zaman|nerede|nereden|nereye|kaç(?=\s|ı|a|$)|ne kadar|kim(?=\s|in|e\b|$)|nedir|ne demek|ne olur|neler|" +
+                    @"açıkla|anlat|listele|örnek|fark|adım adım|sırasıyla|hesapla|detay|ayrıntı)")]
+    private static partial Regex OpenMarker();
+
+    /// <summary>Soru evet/hayır türünde mi?</summary>
+    public static bool IsClosed(string question)
+    {
+        var q = question.Trim().ToLower(Tr);
+        return q.Length > 0 && (YesNoParticle().IsMatch(q) || AttachedParticle().IsMatch(q)) && !OpenMarker().IsMatch(q);
+    }
+
+    /// <summary>
+    /// Kısa cevap istenecek mi: analist "short" / "long" seçtiyse o, "auto" (varsayılan) ise soru biçimine göre.
+    /// </summary>
+    public static bool WantsShortAnswer(string question, string? answerLength) => answerLength?.ToLowerInvariant() switch
+    {
+        "short" => true,
+        "long" => false,
+        _ => IsClosed(question),
+    };
+
+    /// <summary>Kapalı uçlu sorularda soru metnine eklenen talimat (cevap biçimini kısaltır).</summary>
+    public const string ShortAnswerNote = """
+
+
+        ## Cevap uzunluğu: KISA CEVAP
+        Bu soru evet/hayır türünde (kapalı uçlu). Sistem talimatındaki cevap biçimini şöyle kısalt:
+        - Analist bölümünün ilk satırı kalın, net cevap olsun: **Evet.** / **Hayır.** / **Ayara bağlı.** / **Kısmen.**
+        - Ardından en fazla 2-3 cümle (yaklaşık 80 kelime) gerekçe yaz; gerekiyorsa tek bir kısa örnek ver.
+        - Başlık, uzun özet ve birden çok örnek senaryo YAZMA. "Dikkat" yalnızca cevabı değiştiren kritik bir durum
+          varsa tek madde olsun; "Doğrulanamayan noktalar" yalnızca gerçekten varsa tek satır olsun.
+        - Köşeli parantezli numaralar ve Teknik dayanaklar bölümü yine olsun ama en fazla 3-4 madde.
+        - "Hayır" cevabında, kavramın bu tipte olmadığını gösteren yeri (ör. yalnızca başka tiplere uygulanan bir koşul
+          veya tipin kodunda hiç geçmemesi) dayanak olarak ver.
+        - Cevaptan emin olduğun anda araştırmayı bırak ve cevabı yaz; ek okuma yapma.
+        """;
+}

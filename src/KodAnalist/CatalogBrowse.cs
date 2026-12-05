@@ -14,7 +14,7 @@ public sealed record CatalogBrowseQuery(
 
 public sealed record CatalogBrowseItem(
     string Id, string ScopeId, string? TopicId, string Question, string ApprovedBy, DateTime ApprovedAt,
-    bool IsVerified, string? Mode, bool UpToDate, List<string> Changes, string? Snippet);
+    bool IsVerified, string? Mode, bool UpToDate, List<string> Changes, string? Snippet, List<string> TopicIds, int Version, DateTime? CodeChangedAt);
 
 /// <summary>Durum sayıları: arama ve ihale tipi / konu / onaylayan filtresine göre, durum filtrelerinden önce.</summary>
 public sealed record CatalogBrowseCounts(int Total, int UpToDate, int Changed, int Unverified);
@@ -43,7 +43,7 @@ public static class CatalogBrowser
         // 1) Arama + ihale tipi / konu / onaylayan.
         var matched = all.Where(x =>
             (string.IsNullOrEmpty(q.Scope) || x.Entry.ScopeId == q.Scope) &&
-            (string.IsNullOrEmpty(q.Topic) || x.Entry.TopicId == q.Topic) &&
+            (string.IsNullOrEmpty(q.Topic) || x.Entry.AllTopicIds.Contains(q.Topic)) &&
             (string.IsNullOrEmpty(q.ApprovedBy) || string.Equals(x.Entry.ApprovedBy, q.ApprovedBy, StringComparison.OrdinalIgnoreCase)) &&
             (terms.Count == 0 || QuestionMatcher.ContainsAllTerms($"{x.Entry.Question}\n{x.Entry.Answer}\n{x.Entry.Note}\n{x.Entry.ApprovedBy}", terms)))
             .ToList();
@@ -80,7 +80,7 @@ public static class CatalogBrowser
             x.Entry.IsVerified, x.Entry.Mode, x.Fresh.UpToDate, x.Fresh.Changes,
             terms.Count > 0 && !QuestionMatcher.ContainsAllTerms(x.Entry.Question, terms)
                 ? QuestionMatcher.Snippet($"{x.Entry.Answer}\n{x.Entry.Note}", terms)
-                : null)).ToList();
+                : null, x.Entry.AllTopicIds, x.Entry.CurrentVersion, x.Fresh.ChangedAt)).ToList();
 
         return new CatalogBrowseResult(list.Count, page, pageSize, totalPages, items, counts, approvers);
     }

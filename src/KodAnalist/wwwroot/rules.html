@@ -111,6 +111,41 @@
     .badge.ok { color: var(--ok); border-color: var(--ok); }
     .badge.stale { color: var(--warn); border-color: var(--warn); }
     .badge.info { color: var(--muted); }
+    /* Katalog sürümleri: güncel sürüm açık, öncekiler akordiyonda */
+    /* Katalogda değişen kodlar: varsayılan kapalı, analist isterse açar */
+    details.changes { display: block; margin-top: 4px; }
+    details.changes > summary { display: inline; cursor: pointer; list-style: none; }
+    details.changes > summary::-webkit-details-marker { display: none; }
+    details.changes > summary .more { margin-left: 6px; font-size: 12px; color: var(--muted); text-decoration: underline; }
+    details.changes[open] > summary .more::after { content: " (gizle)"; }
+    details.changes ul { margin: 6px 0 0; padding-left: 20px; font-size: 13px; color: var(--muted); }
+    .badge.ver { color: var(--accent); border-color: var(--accent); font-weight: 600; }
+    .versions { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--border); }
+    .versions > summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--text); }
+    /* Önceki sürümler: iç içe tablo. Her satır açılınca o sürümün cevabı satırın altında görünür. */
+    .vgrid { margin-top: 10px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+    .vgrid .vhead, .vgrid .vrow > summary {
+      display: grid; grid-template-columns: 80px 150px minmax(0, 1fr) 120px 32px 18px; gap: 12px; align-items: center;
+      padding: 9px 14px; font-size: 13px;
+    }
+    .vgrid .vhead { background: var(--code-bg); color: var(--muted); font-size: 11.5px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; }
+    .vgrid .vrow { border-top: 1px solid var(--border); }
+    .vgrid .vrow > summary { cursor: pointer; list-style: none; color: var(--text); }
+    .vgrid .vrow > summary::-webkit-details-marker { display: none; }
+    .vgrid .vrow > summary:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+    .vgrid .vrow[open] > summary { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+    .vgrid .vno { font-weight: 600; }
+    .vgrid .vby { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .vgrid .vst { color: var(--muted); }
+    .vgrid .vst.warn { color: var(--warn); }
+    .vgrid .chev { color: var(--muted); transition: transform .15s; }
+    .vgrid .vrow[open] .chev { transform: rotate(90deg); }
+    .vgrid .vbody { padding: 6px 16px 14px; border-top: 1px dashed var(--border); background: color-mix(in srgb, var(--code-bg) 45%, transparent); }
+    .vgrid .vmeta { margin: 8px 0; font-size: 13px; color: var(--muted); }
+    @media (max-width: 640px) {
+      .vgrid .vhead, .vgrid .vrow > summary { grid-template-columns: 64px minmax(0, 1fr) 32px 18px; }
+      .vgrid .vby, .vgrid .vst { display: none; }
+    }
     .rule-body { border-top: 1px solid var(--border); padding: 4px 16px 16px; }
     .rule-body h1, .rule-body h2, .rule-body h3 { line-height: 1.3; margin: 1em 0 .4em; }
     .rule-body h1 { font-size: 19px; } .rule-body h2 { font-size: 17px; } .rule-body h3 { font-size: 15px; }
@@ -124,6 +159,26 @@
     .rule-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
     .btn { display: inline-block; background: var(--accent); color: var(--accent-text); border: 0; border-radius: 8px; padding: 7px 14px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: none; }
     .btn.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+    .btn.danger { background: transparent; color: var(--error); border: 1px solid var(--error); }
+    .btn.danger.solid { background: var(--error); color: var(--panel); border-color: var(--error); }
+    .rule-actions .btn.danger { margin-left: auto; }
+    /* Sürüm satırındaki sil düğmesi (çöp kutusu) */
+    .vdel { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0;
+      border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+    .vdel:hover, .vdel:focus-visible { color: var(--error); border-color: var(--error); }
+    .vdel svg { width: 15px; height: 15px; }
+    /* Onay penceresi */
+    dialog.confirm { width: min(460px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--border); border-radius: 14px;
+      background: var(--panel); color: var(--text); box-shadow: 0 20px 60px rgba(0,0,0,.35); }
+    dialog.confirm::backdrop { background: rgba(10, 14, 20, .55); }
+    dialog.confirm .dlg-body { padding: 20px 22px 6px; }
+    dialog.confirm h3 { margin: 0 0 8px; font-size: 17px; }
+    dialog.confirm p { margin: 0 0 10px; font-size: 14px; line-height: 1.5; color: var(--muted); }
+    dialog.confirm .dlg-q { color: var(--text); font-weight: 600; }
+    dialog.confirm .dlg-warn { margin: 10px 0; padding: 10px 12px; border-radius: 8px; font-size: 13.5px; line-height: 1.45;
+      color: var(--error); background: var(--error-bg); border: 1px solid color-mix(in srgb, var(--error) 40%, transparent); }
+    dialog.confirm .dlg-warn:empty { display: none; }
+    dialog.confirm .dlg-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 22px 18px; }
 
     .empty, .error { text-align: center; padding: 28px 16px; color: var(--muted); background: var(--panel); border: 1px dashed var(--border); border-radius: 10px; margin-top: 14px; }
     .error { color: var(--error); background: var(--error-bg); border-style: solid; border-color: transparent; }
@@ -171,7 +226,6 @@
     <button type="button" class="stat" data-stat="all"><div class="v" id="cTotal">–</div><div class="k">Toplam</div></button>
     <button type="button" class="stat ok" data-stat="uptodate"><div class="v" id="cUp">–</div><div class="k">Güncel</div></button>
     <button type="button" class="stat warn" data-stat="changed"><div class="v" id="cChanged">–</div><div class="k">Kod değişti: yeniden kontrol</div></button>
-    <button type="button" class="stat warn" data-stat="unverified"><div class="v" id="cUnverified">–</div><div class="k">Doğrulanmamış (Hızlı mod)</div></button>
   </div>
 
   <div class="panel">
@@ -183,9 +237,6 @@
       <label>Konu <select id="topic"><option value="">Tümü</option></select></label>
       <label>Durum
         <select id="status"><option value="">Tümü</option><option value="uptodate">Güncel</option><option value="changed">Kod değişti</option></select>
-      </label>
-      <label>Doğrulama
-        <select id="verified"><option value="">Tümü</option><option value="yes">Doğrulanmış</option><option value="no">Doğrulanmamış</option></select>
       </label>
       <label>Onaylayan <select id="approvedBy"><option value="">Tümü</option></select></label>
       <label>Sıralama
@@ -205,6 +256,21 @@
       <select id="pageSize"><option>10</option><option selected>20</option><option>50</option><option>100</option></select>
     </label>
   </div>
+  <!-- Silme onayı: soru (tüm sürümleriyle) veya tek bir önceki sürüm -->
+  <dialog id="confirmDlg" class="confirm" aria-labelledby="dlgTitle">
+    <form method="dialog">
+      <div class="dlg-body">
+        <h3 id="dlgTitle"></h3>
+        <p id="dlgText"></p>
+        <div id="dlgWarn" class="dlg-warn"></div>
+        <p>Bu işlem geri alınamaz.</p>
+      </div>
+      <div class="dlg-actions">
+        <button type="submit" value="cancel" class="btn secondary" autofocus>Vazgeç</button>
+        <button type="submit" value="ok" class="btn danger solid" id="dlgOk">Sil</button>
+      </div>
+    </form>
+  </dialog>
 </main>
 
 <script>
@@ -213,6 +279,8 @@
   window.fetch = async (...args) => { const r = await nativeFetch(...args); if (r.status === 401) location.href = "/login"; return r; };
 
   function escapeHtml(s) { const d = document.createElement("div"); d.textContent = s ?? ""; return d.innerHTML; }
+  // Kod değişikliği tarihi: gün düzeyinde (saat, dosya tarihinden tahmin olduğu için gösterilmez).
+  function formatDay(iso) { try { return new Date(iso).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" }); } catch { return iso; } }
   function formatDate(iso) { try { return new Date(iso).toLocaleString("tr-TR", { dateStyle: "medium", timeStyle: "short" }); } catch { return iso; } }
 
   // ---- Tema ve kullanıcı (ana ekranla aynı) ----
@@ -238,7 +306,7 @@
 
   // ---- Durum: filtreler adres çubuğunda tutulur (bağlantı paylaşılabilir) ----
   const el = (id) => document.getElementById(id);
-  const fields = ["q", "scope", "topic", "status", "verified", "approvedBy", "sort", "pageSize"];
+  const fields = ["q", "scope", "topic", "status", "approvedBy", "sort", "pageSize"];
   // Sayfa yenilendiyse (F5) arama ve filtreler sıfırlanır. Paylaşılan bir bağlantıyla açılışta filtreler uygulanır.
   const pageReloaded = (() => {
     try { return performance.getEntriesByType("navigation")[0]?.type === "reload"; } catch { return false; }
@@ -323,9 +391,8 @@
     el("cTotal").textContent = c.total.toLocaleString("tr-TR");
     el("cUp").textContent = c.upToDate.toLocaleString("tr-TR");
     el("cChanged").textContent = c.changed.toLocaleString("tr-TR");
-    el("cUnverified").textContent = c.unverified.toLocaleString("tr-TR");
     const active = el("status").value === "uptodate" ? "uptodate" : el("status").value === "changed" ? "changed"
-      : el("verified").value === "no" ? "unverified" : (!el("status").value && !el("verified").value ? "all" : "");
+      : !el("status").value ? "all" : "";
     for (const b of document.querySelectorAll("[data-stat]")) b.setAttribute("aria-pressed", String(b.dataset.stat === active));
   }
 
@@ -353,9 +420,11 @@
       const div = document.createElement("div");
       div.className = "rule";
       div.dataset.key = key;
-      const where = [scopeLabels[e.scopeId] || (e.scopeId === "genel" ? "Genel" : e.scopeId), topicLabels[e.topicId] || e.topicId].filter(Boolean).join(" · ");
-      const badges = (e.upToDate ? '<span class="badge ok">güncel</span>' : '<span class="badge stale">kod değişti</span>') +
-        (e.isVerified ? "" : '<span class="badge stale">doğrulanmamış</span>');
+      const where = [scopeLabels[e.scopeId] || (e.scopeId === "genel" ? "Genel" : e.scopeId), (e.topicIds?.length ? e.topicIds : [e.topicId]).filter(Boolean).map((t) => topicLabels[t] || t).join(" + ")].filter(Boolean).join(" · ");
+      const badges = (e.upToDate ? '<span class="badge ok">güncel</span>'
+          : `<span class="badge stale" title="Dayandığı kodun değiştiği tarih">kod değişti${e.codeChangedAt ? " · " + formatDay(e.codeChangedAt) : ""}</span>`) +
+        (e.isVerified ? "" : '<span class="badge stale">doğrulanmamış</span>') +
+        `<span class="badge ver" title="${e.version > 1 ? (e.version - 1) + " önceki sürüm var" : "İlk sürüm"}">v${e.version || 1}</span>`;
       div.innerHTML = `<button type="button" class="rule-head" aria-expanded="false">
           <div><div class="q">${query ? highlight(e.question, query) : escapeHtml(e.question)}</div>
             <div class="meta">${escapeHtml(where)} · ${escapeHtml(e.approvedBy)} · ${formatDate(e.approvedAt)}</div>
@@ -365,6 +434,45 @@
       el("list").appendChild(div);
       if (openKey === key) toggle(div, e);
     }
+  }
+
+  // Onay penceresi: kullanıcı "Sil"e basarsa true döner (Esc / Vazgeç / dışarı tıklama: false).
+  function confirmDelete({ title, text, warn, okLabel }) {
+    const dlg = el("confirmDlg");
+    el("dlgTitle").textContent = title;
+    el("dlgText").innerHTML = text;
+    el("dlgWarn").textContent = warn || "";
+    el("dlgOk").textContent = okLabel || "Sil";
+    dlg.returnValue = "";
+    return new Promise((resolve) => {
+      dlg.addEventListener("close", () => resolve(dlg.returnValue === "ok"), { once: true });
+      dlg.showModal();
+    });
+  }
+  el("confirmDlg").addEventListener("click", (ev) => { if (ev.target === el("confirmDlg")) el("confirmDlg").close("cancel"); });
+
+  const TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>';
+
+  // Önceki sürümler (en yeniden eskiye) iç içe tablo olarak: Sürüm · Tarih · Onaylayan · Durum. Satıra tıklayınca
+  // o sürümün sorusu, notu ve cevabı satırın hemen altında açılır.
+  function renderVersions(history) {
+    if (!history?.length) return "";
+    const rows = history.map((v) =>
+      `<details class="vrow"><summary>` +
+        `<span class="vno">Sürüm ${v.version}</span><span>${formatDate(v.approvedAt)}</span>` +
+        `<span class="vby" title="${escapeHtml(v.approvedBy)}">${escapeHtml(v.approvedBy)}</span>` +
+        `<span class="vst${v.verified === false ? " warn" : ""}">${v.verified === false ? "Doğrulanmamış" : "Doğrulanmış"}</span>` +
+        `<button type="button" class="vdel" data-del-version="${v.version}" title="Sürüm ${v.version}'i sil" aria-label="Sürüm ${v.version}'i sil">${TRASH}</button>` +
+        `<span class="chev" aria-hidden="true">▸</span></summary>` +
+      `<div class="vbody"><div class="vmeta"><strong>Soru:</strong> ${escapeHtml(v.question)}` +
+        (v.note ? `<br><strong>Not:</strong> ${escapeHtml(v.note)}` : "") +
+        (v.originalAnswer ? "<br>Onaylayan, cevabı kaydetmeden önce düzenlemiş." : "") + `</div>` +
+        renderAnswer(v.answer) + `</div></details>`).join("");
+    return `<details class="versions"><summary>Önceki sürümler (${history.length})</summary>` +
+      `<div class="vgrid" role="table" aria-label="Önceki sürümler"><div class="vhead" role="row">` +
+      `<span>Sürüm</span><span>Tarih</span><span class="vby">Onaylayan</span><span class="vst">Durum</span><span></span><span></span></div>` +
+      rows + `</div></details>`;
   }
 
   async function toggle(div, e) {
@@ -383,14 +491,19 @@
       if (!res.ok) throw new Error(data.error || res.status);
       const x = data.entry;
       const status = data.upToDate ? "Dayandığı kod onaydan beri değişmedi."
-        : `Dayandığı kod değişti; yeniden kontrol edilmeli:<ul>${data.changes.map((c) => `<li>${escapeHtml(c)}</li>`).join("")}</ul>`;
-      const ask = new URLSearchParams({ question: x.question, scope: x.scopeId === "genel" ? "" : x.scopeId, topic: x.topicId || "" });
+        : `<details class="changes"><summary>Dayandığı kod ${data.codeChangedAt ? `<strong>${formatDay(data.codeChangedAt)}</strong> tarihinde ` : ""}değişti; yeniden kontrol edilmeli.` +
+          `<span class="more">${data.changes.length} değişikliği göster</span></summary>` +
+          `<ul>${data.changes.map((c) => `<li>${escapeHtml(c)}</li>`).join("")}</ul></details>`;
+      const ask = new URLSearchParams({ question: x.question, scope: x.scopeId === "genel" ? "" : x.scopeId, topic: (x.topicIds?.length ? x.topicIds : [x.topicId]).filter(Boolean).join(",") });
       const share = new URL(location.href); share.searchParams.set("open", div.dataset.key);
       const edited = x.originalAnswer ? '<div>Onaylayan, cevabı kaydetmeden önce düzenledi.</div>' : "";
-      b.innerHTML = `<div class="rule-info">${status}${edited}${x.note ? `<div><strong>Not:</strong> ${escapeHtml(x.note)}</div>` : ""}</div>` +
-        renderAnswer(x.answer) +
+      b.innerHTML = `<div class="rule-info"><span class="badge ver">Sürüm ${x.version || 1}</span> ` +
+        `${escapeHtml(x.approvedBy)} · ${formatDate(x.approvedAt)}<br>${status}${edited}${x.note ? `<div><strong>Not:</strong> ${escapeHtml(x.note)}</div>` : ""}</div>` +
+        renderAnswer(x.answer) + renderVersions(x.history) +
         `<div class="rule-actions"><a class="btn${data.upToDate ? " secondary" : ""}" href="/?${ask}">Ana ekranda yeniden incele</a>` +
-        `<button type="button" class="btn secondary" data-copy="${escapeHtml(share.toString())}">Bağlantıyı kopyala</button></div>`;
+        `<button type="button" class="btn secondary" data-copy="${escapeHtml(share.toString())}">Bağlantıyı kopyala</button>` +
+        `<button type="button" class="btn danger" data-del-question>Soruyu sil</button></div>`;
+      wireDeletes(div, e, x);
       b.querySelector("[data-copy]").addEventListener("click", async (ev) => {
         try { await navigator.clipboard.writeText(ev.target.dataset.copy); ev.target.textContent = "Kopyalandı"; }
         catch { prompt("Bağlantıyı kopyalayın:", ev.target.dataset.copy); }
@@ -398,6 +511,40 @@
     } catch (err) {
       b.innerHTML = `<p class="rule-info" style="color:var(--error)">Kural açılamadı: ${escapeHtml(err.message)}</p>`;
     }
+  }
+
+  // Silme: "Soruyu sil" sorunun tüm sürümlerini, sürüm satırındaki çöp kutusu yalnızca o sürümü siler. İkisi de onay ister.
+  function wireDeletes(div, e, x) {
+    const older = x.history?.length || 0;
+    div.querySelector("[data-del-question]")?.addEventListener("click", async () => {
+      const ok = await confirmDelete({
+        title: older ? "Soru ve tüm sürümleri silinsin mi?" : "Soru silinsin mi?",
+        text: `<span class="dlg-q">“${escapeHtml(x.question)}”</span><br>Güncel sürüm (Sürüm ${x.version || 1}) silinecek.`,
+        warn: older ? `Bu sorunun altındaki ${older} önceki sürüm de silinecektir.` : "",
+        okLabel: older ? `${older + 1} sürümü sil` : "Sil",
+      });
+      if (!ok) return;
+      const res = await fetch(`/api/catalog/${encodeURIComponent(e.scopeId)}/${encodeURIComponent(e.id)}`, { method: "DELETE" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { alert(data.error || "Silinemedi."); return; }
+      if (openKey === div.dataset.key) { openKey = null; syncUrl(); }
+      load();
+    });
+    for (const btn of div.querySelectorAll("[data-del-version]")) btn.addEventListener("click", async (ev) => {
+      ev.preventDefault(); ev.stopPropagation();   // satırı açıp kapatmasın
+      const v = x.history.find((h) => h.version === Number(btn.dataset.delVersion));
+      const ok = await confirmDelete({
+        title: `Sürüm ${v.version} silinsin mi?`,
+        text: `<span class="dlg-q">Sürüm ${v.version}</span> · ${formatDate(v.approvedAt)} · ${escapeHtml(v.approvedBy)}<br>` +
+          "Yalnızca bu sürüm silinir; güncel sürüm ve diğer sürümler kalır.",
+      });
+      if (!ok) return;
+      const res = await fetch(`/api/catalog/${encodeURIComponent(e.scopeId)}/${encodeURIComponent(e.id)}/versions/${v.version}`, { method: "DELETE" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { alert(data.error || "Silinemedi."); return; }
+      openKey = div.dataset.key;   // aynı kural açık kalsın, sürüm listesi yenilensin
+      load();
+    });
   }
 
   function renderPager(data) {
@@ -425,29 +572,32 @@
     add("›", p + 1, { disabled: p >= n, aria: "Sonraki sayfa" });
   }
 
-  function hasFilters() { return ["scope", "topic", "status", "verified", "approvedBy"].some((f) => el(f).value); }
+  function hasFilters() { return ["scope", "topic", "status", "approvedBy"].some((f) => el(f).value); }
 
   // ---- Olaylar ----
   let searchTimer = null;
   el("q").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { page = 1; openKey = null; load(); }, 300); });
   el("q").addEventListener("keydown", (e) => { if (e.key === "Enter") { clearTimeout(searchTimer); page = 1; load(); } });
-  for (const f of ["scope", "topic", "status", "verified", "approvedBy", "sort", "pageSize"])
+  for (const f of ["scope", "topic", "status", "approvedBy", "sort", "pageSize"])
     el(f).addEventListener("change", () => { page = 1; openKey = null; load(); });
   el("clearBtn").addEventListener("click", () => {
-    for (const f of ["q", "scope", "topic", "status", "verified", "approvedBy"]) el(f).value = "";
+    for (const f of ["q", "scope", "topic", "status", "approvedBy"]) el(f).value = "";
     el("sort").value = "newest"; page = 1; openKey = null; load();
   });
   for (const b of document.querySelectorAll("[data-stat]")) b.addEventListener("click", () => {
     const s = b.dataset.stat;
     el("status").value = s === "uptodate" ? "uptodate" : s === "changed" ? "changed" : "";
-    el("verified").value = s === "unverified" ? "no" : "";
     page = 1; openKey = null; load();
   });
 
   // ---- Başlangıç: listeler, adres çubuğundaki filtreler, ilk yükleme ----
   fetch("/api/scopes").then((r) => r.json()).then((d) => {
     for (const s of d.scopes) { el("scope").add(new Option(s.label, s.id)); scopeLabels[s.id] = s.label; }
-    for (const t of d.topics) { el("topic").add(new Option(t.label, t.id)); topicLabels[t.id] = t.label; }
+    // RFQ / RFI konularında aynı adlar olabilir (ör. "Tedarikçi seçimi ve yayınlama"); aile adıyla ayrılır.
+    for (const t of d.topics) {
+      const fam = t.families?.length === 1 && t.families[0] !== "auction" ? ` (${t.families[0].toUpperCase()})` : "";
+      el("topic").add(new Option(t.label + fam, t.id)); topicLabels[t.id] = t.label + fam;
+    }
   }).catch(() => { }).finally(() => {
     // Tarayıcı yenilemede form değerlerini kendisi geri koyabiliyor; yenilemede varsayılanlara döndür.
     if (pageReloaded)

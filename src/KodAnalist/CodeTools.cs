@@ -218,6 +218,13 @@ public sealed class CodeTools
         return File.Exists(full) ? File.ReadAllLines(full) : null;
     }
 
+    /// <summary>Dosyanın son güncellenme zamanı (UTC); dosya yoksa null. Kod değişikliği tarihini tahmin etmek için.</summary>
+    public DateTime? LastWriteTimeUtc(string repo, string path)
+    {
+        var (_, full) = Resolve(repo, path);
+        return File.Exists(full) ? File.GetLastWriteTimeUtc(full) : null;
+    }
+
     /// <summary>Repolar güncellendiğinde (otomatik eşitleme) dosya listesi önbelleğini temizler.</summary>
     public void InvalidateFileCache() => _allFiles = null;
 

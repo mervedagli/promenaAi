@@ -93,7 +93,42 @@
       font: inherit;
     }
     .filters { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
-    .filters label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); flex: 1 1 220px; }
+    .filters label, .filters .flabel { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); flex: 1 1 220px; min-width: 0; }
+    .filters .flabel small { font-size: 12px; }
+    /* Konu: çoklu seçim (en fazla maxTopics) */
+    .topic-picker { position: relative; }
+    .topic-btn {
+      width: 100%; display: flex; align-items: center; gap: 8px; text-align: left;
+      padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
+      background: var(--bg); color: var(--text); font: inherit; font-weight: 400; cursor: pointer;
+    }
+    .topic-btn .sum { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .topic-btn .sum.empty { color: var(--muted); }
+    .topic-btn .count { background: var(--accent); color: var(--accent-text); border-radius: 10px; padding: 0 7px; font-size: 12px; font-weight: 600; }
+    .topic-btn .caret { color: var(--muted); }
+    .topic-menu {
+      position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; right: 0; max-height: 360px; overflow-y: auto;
+      background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 8px;
+      box-shadow: 0 8px 24px rgba(0,0,0,.18); padding: 6px 0;
+    }
+    .topic-menu .grp { font-size: 12px; font-weight: 600; color: var(--muted); padding: 8px 12px 4px; text-transform: uppercase; letter-spacing: .03em; }
+    .topic-menu label.opt { display: flex; flex-direction: row; align-items: center; gap: 8px; padding: 6px 12px; font-size: 14px; color: var(--text); cursor: pointer; flex: none; }
+    .topic-menu label.opt:hover { background: var(--code-bg); }
+    .topic-menu label.opt.off { opacity: .45; cursor: default; }
+    .topic-menu .foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px 4px; border-top: 1px solid var(--border); margin-top: 6px; font-size: 12px; color: var(--muted); }
+    .topic-menu .foot button { background: none; color: var(--accent); padding: 0; font-weight: 600; font-size: 12px; }
+    .topic-suggest { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: -2px 0 10px; font-size: 13px; color: var(--muted); }
+    .topic-suggest[hidden] { display: none; }
+    .topic-suggest .need { color: var(--warn); font-weight: 600; }
+    .topic-suggest button.chip, .mismatch button.chip {
+      background: transparent; color: var(--accent); border: 1px solid var(--accent); border-radius: 999px;
+      padding: 3px 10px; font-size: 13px; font-weight: 600;
+    }
+    .topic-suggest button.chip:hover, .mismatch button.chip:hover { background: var(--accent); color: var(--accent-text); }
+    .mismatch { margin-top: 10px; padding: 12px 14px; border-radius: 8px; border: 1px solid var(--warn); background: color-mix(in srgb, var(--warn) 10%, transparent); font-size: 14px; }
+    .mismatch[hidden] { display: none; }
+    .mismatch .acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .mismatch .acts button.sec { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
     select {
       padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
       background: var(--bg); color: var(--text); font: inherit;
@@ -107,7 +142,24 @@
     .hint { color: var(--muted); font-size: 13px; }
     #steps { margin-top: 20px; }
     #steps:empty { display: none; }
-    #steps summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+    #steps summary { cursor: pointer; color: var(--muted); font-size: 14px; display: flex; align-items: center; gap: 8px; min-width: 0; }
+    #steps summary::before { content: "▸"; font-size: 12px; transition: transform .15s; }
+    #steps details[open] > summary::before { transform: rotate(90deg); }
+    #steps summary::-webkit-details-marker { display: none; }
+    #steps summary { list-style: none; }
+    #steps summary .ttl { color: var(--text); font-weight: 600; flex: none; }
+    #steps summary .cnt { flex: none; font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--code-bg); }
+    #steps summary .cnt:empty { display: none; }
+    #steps summary .cur { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+    #steps details[open] > summary .cur { visibility: hidden; }
+    /* İnceleme sürerken belirsiz yükleme çubuğu (adımlar kapalıyken de görünür) */
+    #steps .progress { display: none; position: relative; height: 4px; margin-top: 8px; border-radius: 999px; overflow: hidden;
+      background: color-mix(in srgb, var(--accent) 15%, transparent); }
+    #steps.running .progress { display: block; }
+    #steps .progress span { position: absolute; top: 0; bottom: 0; width: 35%; border-radius: 999px; background: var(--accent);
+      animation: run-progress 1.4s ease-in-out infinite; }
+    @keyframes run-progress { 0% { left: -35%; } 100% { left: 100%; } }
+    @media (prefers-reduced-motion: reduce) { #steps .progress span { animation: none; left: 0; width: 100%; opacity: .6; } }
     #steps ol { margin: 8px 0 0; padding-left: 22px; color: var(--muted); font-size: 13px; }
     #steps li { word-break: break-word; }
     #steps .phase { margin: 10px 0 4px; color: var(--text); font-weight: 600; font-size: 13px; }
@@ -210,6 +262,74 @@
     .editor-preview { border: 1px dashed var(--border); border-radius: 8px; padding: 4px 14px; margin-bottom: 8px; max-height: 480px; overflow: auto; }
     .editor .hint { margin-bottom: 8px; }
     .badge.edited { background: var(--accent); color: var(--accent-text); }
+    /* Katalog sürümleri: güncel sürüm açık, öncekiler akordiyonda */
+    /* Katalogda değişen kodlar: varsayılan kapalı, analist isterse açar */
+    details.changes { display: block; margin-top: 4px; }
+    details.changes > summary { display: inline; cursor: pointer; list-style: none; }
+    details.changes > summary::-webkit-details-marker { display: none; }
+    details.changes > summary .more { margin-left: 6px; font-size: 12px; color: var(--muted); text-decoration: underline; }
+    details.changes[open] > summary .more::after { content: " (gizle)"; }
+    details.changes ul { margin: 6px 0 0; padding-left: 20px; font-size: 13px; color: var(--muted); }
+    /* Soru uzunluğu sayacı: sınırın %75'ine yaklaşınca görünür */
+    .qcount { margin-top: 4px; text-align: right; font-size: 12px; color: var(--muted); }
+    .qcount[hidden] { display: none; }
+    .qcount.full { color: var(--warn); font-weight: 600; }
+    /* Model servisi hatası kartı: erişilemiyor / süre aşıldı */
+    .svc-error { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 4px 14px; margin-top: 20px; padding: 18px 20px;
+      border: 1px solid var(--border); border-radius: 16px; background: var(--panel); }
+    .svc-error .ico { width: 24px; height: 24px; color: var(--muted); margin-top: 1px; }
+    .svc-error strong { display: block; font-size: 16px; margin-bottom: 4px; }
+    .svc-error p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--text); }
+    .svc-error .acts { grid-column: 2; display: flex; justify-content: flex-end; margin-top: 12px; }
+    .svc-error .acts button { background: transparent; color: var(--text); border: 1px solid var(--border); border-radius: 10px;
+      padding: 9px 18px; font-weight: 600; }
+    .svc-error .acts button:hover { border-color: var(--accent); color: var(--accent); }
+    /* Kayıt sonrası başarı penceresi */
+    dialog.saved { width: min(440px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--border); border-radius: 18px;
+      background: var(--panel); color: var(--text); box-shadow: 0 24px 64px rgba(0,0,0,.4); }
+    dialog.saved::backdrop { background: rgba(10, 14, 20, .55); }
+    dialog.saved .sv-head { display: flex; gap: 14px; align-items: flex-start; padding: 24px 24px 18px; border-bottom: 1px solid var(--border); }
+    dialog.saved .sv-ok { flex: none; width: 28px; height: 28px; border-radius: 50%; background: #22c55e; color: #0b1a10;
+      display: flex; align-items: center; justify-content: center; margin-top: 1px; }
+    dialog.saved .sv-ok svg { width: 16px; height: 16px; }
+    dialog.saved h3 { margin: 0 0 6px; font-size: 19px; line-height: 1.3; }
+    dialog.saved p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--muted); }
+    dialog.saved .sv-actions { display: flex; flex-direction: column; gap: 10px; padding: 18px 24px 22px; }
+    dialog.saved .sv-actions button {
+      display: flex; align-items: center; gap: 12px; width: 100%; padding: 13px 16px; border-radius: 12px;
+      font: inherit; font-size: 15px; font-weight: 600; text-align: left; cursor: pointer;
+    }
+    dialog.saved .sv-actions svg { flex: none; width: 18px; height: 18px; }
+    dialog.saved .sv-view { background: transparent; color: var(--text); border: 1px solid var(--border); }
+    dialog.saved .sv-view:hover { border-color: var(--accent); }
+    dialog.saved .sv-new { background: var(--accent); color: var(--accent-text); border: 1px solid var(--accent); }
+    .badge.ver { color: var(--accent); border-color: var(--accent); font-weight: 600; }
+    .versions { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--border); }
+    .versions > summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--text); }
+    /* Önceki sürümler: iç içe tablo. Her satır açılınca o sürümün cevabı satırın altında görünür. */
+    .vgrid { margin-top: 10px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+    .vgrid .vhead, .vgrid .vrow > summary {
+      display: grid; grid-template-columns: 80px 150px minmax(0, 1fr) 120px 18px; gap: 12px; align-items: center;
+      padding: 9px 14px; font-size: 13px;
+    }
+    .vgrid .vhead { background: var(--code-bg); color: var(--muted); font-size: 11.5px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; }
+    .vgrid .vrow { border-top: 1px solid var(--border); }
+    .vgrid .vrow > summary { cursor: pointer; list-style: none; color: var(--text); }
+    .vgrid .vrow > summary::-webkit-details-marker { display: none; }
+    .vgrid .vrow > summary:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+    .vgrid .vrow[open] > summary { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+    .vgrid .vno { font-weight: 600; }
+    .vgrid .vby { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .vgrid .vst { color: var(--muted); }
+    .vgrid .vst.warn { color: var(--warn); }
+    .vgrid .chev { color: var(--muted); transition: transform .15s; }
+    .vgrid .vrow[open] .chev { transform: rotate(90deg); }
+    .vgrid .vbody { padding: 6px 16px 14px; border-top: 1px dashed var(--border); background: color-mix(in srgb, var(--code-bg) 45%, transparent); }
+    .vgrid .vmeta { margin: 8px 0; font-size: 13px; color: var(--muted); }
+    @media (max-width: 640px) {
+      .vgrid .vhead, .vgrid .vrow > summary { grid-template-columns: 64px minmax(0, 1fr) 18px; }
+      .vgrid .vby, .vgrid .vst { display: none; }
+    }
     button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
     .sync-status { font-size: 12px; color: var(--muted); margin: 36px 0 0; padding-top: 12px; border-top: 1px solid var(--border); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
     .sync-status:empty { display: none; }
@@ -217,6 +337,41 @@
     .sync-status button { padding: 3px 10px; font-size: 12px; }
     /* Soru alanının altı: mod seçici solda, Sor düğmesi sağda */
     .ask-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+    /* Mod ve cevap biçimi: ikonlu, açıklamalı seçim kartları */
+    .choice-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 14px; }
+    @media (max-width: 760px) { .choice-grid { grid-template-columns: 1fr; } }
+    .choice-group { border: 0; margin: 0; padding: 0; min-width: 0; }
+    .choice-group legend { font-size: 14px; font-weight: 600; color: var(--text); padding: 0; margin-bottom: 8px; }
+    .choice-group legend .req { color: var(--error); margin-left: 2px; }
+    .choice-list { display: flex; flex-direction: column; gap: 8px; }
+    .choice {
+      position: relative; display: flex; align-items: center; gap: 14px; padding: 12px 14px;
+      border: 1px solid var(--border); border-radius: 12px; background: var(--panel); cursor: pointer;
+      transition: border-color .15s, background-color .15s, box-shadow .15s;
+    }
+    .choice:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+    .choice input { position: absolute; opacity: 0; pointer-events: none; }
+    .choice .ico { flex: none; width: 26px; height: 26px; color: var(--accent); }
+    .choice .body { flex: 1; min-width: 0; }
+    .choice .ttl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 15px; font-weight: 600; color: var(--text); }
+    .choice .tag {
+      font-size: 11.5px; font-weight: 600; padding: 2px 9px; border-radius: 999px;
+      background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent);
+    }
+    .choice .dsc { margin-top: 2px; font-size: 13px; line-height: 1.45; color: var(--muted); }
+    .choice .live { margin-top: 4px; font-size: 12.5px; font-weight: 600; color: var(--accent); }
+    .choice .live:empty { display: none; }
+    .choice .dot { flex: none; position: relative; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--border); transition: border-color .15s, background-color .15s; }
+    .choice:has(input:checked) {
+      border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent);
+      background: color-mix(in srgb, var(--accent) 8%, var(--panel));
+    }
+    .choice:has(input:checked) .dot { border-color: var(--accent); background: var(--accent); }
+    .choice:has(input:checked) .dot::after { content: ""; position: absolute; inset: 4px; border-radius: 50%; background: var(--panel); }
+    .choice:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .mode-picker .lbl { min-width: 42px; }
+    .length-desc { font-size: 12.5px; color: var(--muted); }
+    .length-desc strong { color: var(--text); font-weight: 600; }
     .mode-picker { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
     .mode-picker .lbl { font-size: 13px; color: var(--muted); }
     .modes { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin: 0; padding: 0; }
@@ -282,21 +437,37 @@
       <label>İhale tipi
         <select id="scope"></select>
       </label>
-      <label>Konu
-        <select id="topic"></select>
-      </label>
-    </div>
-    <textarea id="question" autocomplete="off" placeholder="Örnek: Teklif verirken hangi kontroller hangi sırayla yapılır?"></textarea>
-    <div id="related" class="related" hidden aria-live="polite"></div>
-    <div class="ask-row">
-      <div class="mode-picker">
-        <span class="lbl" id="modesLabel">Mod</span>
-        <div class="modes" id="modes" role="radiogroup" aria-labelledby="modesLabel"></div>
-        <span class="mode-desc" id="modeDesc"></span>
+      <div class="flabel" id="topicLabel">
+        <span>Konu <small id="topicHint"></small></span>
+        <div class="topic-picker">
+          <button type="button" id="topicBtn" class="topic-btn" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="topicLabel">
+            <span class="sum" id="topicSummary"></span><span class="count" id="topicCount" hidden></span><span class="caret" aria-hidden="true">▾</span>
+          </button>
+          <div id="topicMenu" class="topic-menu" hidden role="listbox" aria-multiselectable="true"></div>
+        </div>
       </div>
+    </div>
+    <div id="topicSuggest" class="topic-suggest" hidden aria-live="polite"></div>
+    <textarea id="question" autocomplete="off" maxlength="2000" placeholder="Örnek: Teklif verirken hangi kontroller hangi sırayla yapılır?"></textarea>
+    <div id="qCount" class="qcount" hidden aria-live="polite"></div>
+    <div id="related" class="related" hidden aria-live="polite"></div>
+    <div class="choice-grid">
+      <fieldset class="choice-group">
+        <legend>İnceleme modu<span class="req" aria-hidden="true">*</span></legend>
+        <div class="choice-list" id="modes" role="radiogroup" aria-label="İnceleme modu"></div>
+      </fieldset>
+      <!-- Cevap biçimi: Otomatik (soru biçimine göre) · Kısa (net, birkaç cümle) · Detaylı (tam açıklama) -->
+      <fieldset class="choice-group">
+        <legend>Cevap biçimi</legend>
+        <div class="choice-list" id="lengths" role="radiogroup" aria-label="Cevap biçimi"></div>
+      </fieldset>
+    </div>
+    <div class="ask-row">
+      <span></span>
       <button id="ask">Sor</button>
     </div>
     <div class="status-row"><span id="status" class="hint">Ctrl + Enter ile de gönderebilirsiniz. Katalogda cevap yoksa model seçtiğiniz modda inceler.</span></div>
+    <div id="mismatch" class="mismatch" hidden role="alert"></div>
     <div id="catalog" class="catalog-line"></div>
     <div id="usage"></div>
   </div>
@@ -307,6 +478,23 @@
   <div id="answer"></div>
   <div id="approve" class="panel"></div>
   <footer id="syncStatus" class="sync-status"></footer>
+  <!-- Cevap kataloğa kaydedilince: kaydı görüntüle (Onaylı kurallar) veya yeni soru sor -->
+  <dialog id="savedDlg" class="saved" aria-labelledby="savedTitle">
+    <form method="dialog">
+      <div class="sv-head">
+        <span class="sv-ok" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+        <div><h3 id="savedTitle">Cevap başarıyla kaydedildi.</h3><p id="savedText"></p></div>
+      </div>
+      <div class="sv-actions">
+        <button type="submit" value="view" class="sv-view">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4v16M9 4v16M13 4v16M16.5 4.5l4 15"/></svg>
+          Kayıtlı soruyu görüntüle</button>
+        <button type="submit" value="new" class="sv-new" autofocus>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          Yeni soru sor</button>
+      </div>
+    </form>
+  </dialog>
 </main>
 
 <script>
@@ -354,12 +542,123 @@
   const stepsEl = document.getElementById("steps");
   const answerEl = document.getElementById("answer");
   const scopeEl = document.getElementById("scope");
-  const topicEl = document.getElementById("topic");
+  // Konu çoklu seçimdir: seçili konular selectedTopics dizisinde tutulur. Liste seçili ihale tipinin ailesine
+  // (ihale / RFQ / RFI) göre süzülür.
+  const topicBtn = document.getElementById("topicBtn");
+  const topicMenu = document.getElementById("topicMenu");
+  const mismatchEl = document.getElementById("mismatch");
+  let allScopes = [], allTopics = [], maxTopics = 3, selectedTopics = [];
+  const scopeFamily = () => allScopes.find((s) => s.id === scopeEl.value)?.family || "auction";
+  const topicsForScope = () => allTopics.filter((t) => !t.families?.length || t.families.includes(scopeFamily()));
+  const topicIds = () => [...selectedTopics];
+  const topicLabel = (id) => allTopics.find((t) => t.id === id)?.label || id;
+
+  function setTopics(ids) {
+    const valid = new Set(topicsForScope().map((t) => t.id));
+    selectedTopics = [...new Set((ids || []).filter((id) => valid.has(id)))].slice(0, maxTopics);
+    renderTopicMenu();
+  }
+
+  function renderTopicMenu() {
+    // Tipe özgü konular önce, tüm tiplerde ortak olanlar (süreç raporu, orta katman) sonra.
+    const list = topicsForScope().sort((a, b) => (a.families?.length ? 0 : 1) - (b.families?.length ? 0 : 1));
+    const full = selectedTopics.length >= maxTopics;
+    let html = "";
+    // İki grup: akışlar (bir işlemin adımları) ve kavramlar (birden çok akışı kesen kurallar).
+    for (const [label, items] of [["Akışlar", list.filter((t) => !t.concept)], ["Kavramlar", list.filter((t) => t.concept)]]) {
+      if (items.length === 0) continue;
+      html += `<div class="grp">${label}</div>`;
+      for (const t of items) {
+        const on = selectedTopics.includes(t.id);
+        html += `<label class="opt${!on && full ? " off" : ""}" role="option" aria-selected="${on}">` +
+          `<input type="checkbox" value="${escapeHtml(t.id)}"${on ? " checked" : ""}${!on && full ? " disabled" : ""}> ${escapeHtml(t.label)}</label>`;
+      }
+    }
+    html += `<div class="foot"><span>${full ? `En fazla ${maxTopics} konu seçilebilir.` : `En az 1, en fazla ${maxTopics} konu seçin.`}</span>` +
+      `<button type="button" data-clear${selectedTopics.length ? "" : " hidden"}>Temizle</button></div>`;
+    topicMenu.innerHTML = html;
+    const sum = document.getElementById("topicSummary");
+    const names = selectedTopics.map(topicLabel);
+    sum.textContent = names.length ? names.join(" + ") : "Konu seçin";
+    sum.classList.toggle("empty", names.length === 0);
+    topicBtn.title = names.join("\n");
+    const count = document.getElementById("topicCount");
+    count.hidden = names.length < 2;
+    count.textContent = names.length;
+    document.getElementById("topicHint").textContent = `(zorunlu; en fazla ${maxTopics})`;
+    if (typeof updateAskState === "function") updateAskState();
+    renderTopicSuggest();
+  }
+
+  // ---- Konu önerisi: konu seçilmemişse sorudaki ifadelere göre konular önerilir (model kullanılmaz) ----
+  const topicSuggestEl = document.getElementById("topicSuggest");
+  let suggestedTopics = [], suggestTimer = null, suggestNo = 0;
+  function scheduleSuggest() {
+    clearTimeout(suggestTimer);
+    suggestTimer = setTimeout(loadSuggest, 400);
+  }
+  async function loadSuggest() {
+    const my = ++suggestNo;
+    const question = questionEl.value.trim();
+    if (question.length < 6) { suggestedTopics = []; renderTopicSuggest(); return; }
+    try {
+      const res = await fetch("/api/topics/suggest", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question, scopeId: scopeEl.value || null }),
+      });
+      const list = res.ok ? await res.json() : [];
+      if (my !== suggestNo) return;   // bu arada soru veya seçim değişti
+      suggestedTopics = list.map((t) => t.id);
+    } catch { suggestedTopics = []; }
+    renderTopicSuggest();
+  }
+  function renderTopicSuggest() {
+    if (!topicSuggestEl) return;
+    // Konu seçildikten sonra da, yer varsa (en fazla maxTopics) seçilmemiş öneriler eklenebilir.
+    const room = selectedTopics.length < maxTopics;
+    const chips = !room ? [] : suggestedTopics
+      .filter((id) => !selectedTopics.includes(id) && topicsForScope().some((t) => t.id === id))
+      .map((id) => `<button type="button" class="chip" data-topic="${escapeHtml(id)}">+ ${escapeHtml(topicLabel(id))}</button>`);
+    if (selectedTopics.length > 0) {
+      topicSuggestEl.innerHTML = chips.length ? `<span>Sorunuza uygun diğer konular:</span>${chips.join("")}` : "";
+      topicSuggestEl.hidden = chips.length === 0;
+      return;
+    }
+    // Öneri yoksa satır gizli kalır (konunun zorunlu olduğu "Sor" düğmesinin kapalı olmasından anlaşılır).
+    topicSuggestEl.innerHTML = chips.length ? `<span>Sorunuza uygun görünen konular:</span>${chips.join("")}` : "";
+    topicSuggestEl.hidden = chips.length === 0;
+  }
+
+  function toggleTopicMenu(open) {
+    const show = open ?? topicMenu.hidden;
+    topicMenu.hidden = !show;
+    topicBtn.setAttribute("aria-expanded", String(show));
+  }
+  topicBtn.addEventListener("click", () => toggleTopicMenu());
+  topicMenu.addEventListener("change", (e) => {
+    const box = e.target.closest("input[type=checkbox]");
+    if (!box) return;
+    setTopics(box.checked ? [...selectedTopics, box.value] : selectedTopics.filter((id) => id !== box.value));
+    onSelectionChange();
+  });
+  topicMenu.addEventListener("click", (e) => {
+    if (!e.target.closest("[data-clear]")) return;
+    setTopics([]);
+    onSelectionChange();
+  });
+  document.getElementById("topicSuggest").addEventListener("click", (e) => {
+    const chip = e.target.closest("button[data-topic]");
+    if (!chip) return;
+    setTopics([...selectedTopics, chip.dataset.topic]);
+    onSelectionChange();
+  });
+  document.addEventListener("click", (e) => { if (!e.target.closest(".topic-picker")) toggleTopicMenu(false); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !topicMenu.hidden) { toggleTopicMenu(false); topicBtn.focus(); } });
 
   const catalogEl = document.getElementById("catalog");
   const approveEl = document.getElementById("approve");
   let catalogEnabled = false;
-  let lastAsk = null;   // { question, scopeId, topicId, answer, mode, verified } — onaylama formu için
+  let lastAsk = null;   // { question, scopeId, topicIds, answer, mode, verified } — onaylama formu için
 
   // İhale tipi ve konu listelerini sunucudan yükle. "Tümü" seçeneği yok: her soru bir ihale tipi ve konuyla
   // sorulur (başlangıç paketi ve önbellek ancak böyle çalışır). Son seçim tarayıcıda hatırlanır.
@@ -374,35 +673,132 @@
     try { localStorage.removeItem(SELECTION_KEY); } catch { /* yok say */ }
   }
   fetch("/api/scopes").then((r) => r.json()).then((data) => {
-    for (const s of data.scopes) scopeEl.add(new Option(s.label, s.id));
-    // Konular iki grupta: akışlar (bir işlemin adımları) ve kavramlar (birden çok akışı kesen kurallar).
-    const groups = [["Akışlar", data.topics.filter((t) => !t.concept)], ["Kavramlar", data.topics.filter((t) => t.concept)]];
-    for (const [label, list] of groups) {
-      if (list.length === 0) continue;
+    allScopes = data.scopes;
+    allTopics = data.topics;
+    maxTopics = data.maxTopics || 3;
+    if (data.maxQuestionChars) { maxQuestionChars = data.maxQuestionChars; questionEl.maxLength = maxQuestionChars; updateQuestionCount(); }
+    // İhale tipleri aileye göre gruplu: ihaleler, RFQ, RFI.
+    const familyLabels = { auction: "İhaleler", rfq: "RFQ", rfi: "RFI" };
+    for (const fam of [...new Set(data.scopes.map((s) => s.family || "auction"))]) {
       const g = document.createElement("optgroup");
-      g.label = label;
-      for (const t of list) g.append(new Option(t.label, t.id));
-      topicEl.append(g);
+      g.label = familyLabels[fam] || fam;
+      for (const s of data.scopes.filter((x) => (x.family || "auction") === fam)) g.append(new Option(s.label, s.id));
+      scopeEl.append(g);
     }
+    let initialTopics = [];
     if (!pageReloaded) try {
       const saved = JSON.parse(localStorage.getItem(SELECTION_KEY) || "null");
       if (saved && [...scopeEl.options].some((o) => o.value === saved.scopeId)) scopeEl.value = saved.scopeId;
-      if (saved && [...topicEl.options].some((o) => o.value === saved.topicId)) topicEl.value = saved.topicId;
+      if (saved) initialTopics = saved.topicIds || (saved.topicId ? [saved.topicId] : []);
     } catch { /* depolama kapalıysa ilk seçenekler kalır */ }
+    setTopics(initialTopics);
     // Kurallar sayfasından "Ana ekranda yeniden incele" ile gelindiyse: soru, ihale tipi ve konu hazır gelir.
     const incoming = new URLSearchParams(location.search);
     if (incoming.has("question")) {
       if ([...scopeEl.options].some((o) => o.value === incoming.get("scope"))) scopeEl.value = incoming.get("scope");
-      if ([...topicEl.options].some((o) => o.value === incoming.get("topic"))) topicEl.value = incoming.get("topic");
+      setTopics((incoming.get("topic") || "").split(",").filter(Boolean));
       questionEl.value = incoming.get("question");
       history.replaceState(null, "", "/");
       try { sessionStorage.removeItem("kodAnalistRun"); } catch { }   // eski inceleme yerine bu soru gösterilsin
       setTimeout(() => questionEl.focus(), 0);
     }
     renderModes(data.modes || []);
+    scheduleSuggest();   // kurallar sayfasından soru geldiyse konu önerisi hemen görünsün
+    scheduleShape();     // ve cevap uzunluğu ipucu
     if (catalogEnabled) loadCatalog();   // katalog listeden önce yüklendiyse seçime göre yenile
     resumeSavedRun();
   }).catch(() => { /* liste yüklenemezse kapsam olmadan çalışır */ });
+
+  // ---- Soru uzunluğu ----
+  // Sınır sunucudan gelir (MaxQuestionChars, varsayılan 2.000). Sayaç ancak sınırın %75'i geçilince görünür;
+  // sınıra gelince yazım durur. Uzun metin yapıştırılırsa sığmayan kısım kesilir ve analist uyarılır.
+  let maxQuestionChars = 2000, pasteCut = false;
+  const qCountEl = document.getElementById("qCount");
+  function updateQuestionCount() {
+    const n = questionEl.value.length;
+    qCountEl.hidden = n < maxQuestionChars * 0.75 && !pasteCut;
+    qCountEl.classList.toggle("full", n >= maxQuestionChars);
+    qCountEl.textContent = (pasteCut ? "Yapıştırılan metin sınırı aştığı için sonu kesildi. " : "") +
+      `${n.toLocaleString("tr-TR")} / ${maxQuestionChars.toLocaleString("tr-TR")} karakter` +
+      (n >= maxQuestionChars && !pasteCut ? " · Sınıra ulaşıldı; soruyu kısaltın veya ayrı sorulara bölün." : "");
+  }
+  questionEl.addEventListener("paste", (ev) => {
+    const text = ev.clipboardData?.getData("text") || "";
+    const selected = questionEl.selectionEnd - questionEl.selectionStart;
+    pasteCut = questionEl.value.length - selected + text.length > maxQuestionChars;
+  });
+  questionEl.addEventListener("input", (ev) => {
+    if (ev.inputType !== "insertFromPaste") pasteCut = false;
+    updateQuestionCount();
+  });
+
+  // ---- Seçim kartları (mod ve cevap biçimi) ----
+  const ICONS = {
+    fast: '<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/>',
+    balanced: '<path d="M12 3v18M8 21h8M5 7h14"/><path d="M5 7 2 13a3 3 0 0 0 6 0L5 7zM19 7l-3 6a3 3 0 0 0 6 0l-3-6z"/>',
+    deep: '<path d="M9.5 3A2.5 2.5 0 0 0 7 5.5v.3A3 3 0 0 0 4.5 9a3 3 0 0 0 .7 1.9A3.5 3.5 0 0 0 6 17a3 3 0 0 0 3 3 3 3 0 0 0 3-2V5.5A2.5 2.5 0 0 0 9.5 3z"/>' +
+          '<path d="M14.5 3A2.5 2.5 0 0 1 17 5.5v.3A3 3 0 0 1 19.5 9a3 3 0 0 1-.7 1.9A3.5 3.5 0 0 1 18 17a3 3 0 0 1-3 3 3 3 0 0 1-3-2"/>' +
+          '<path d="M9 9h.01M9 13h.01M15 9h.01M15 13h.01"/>',
+    auto: '<path d="M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 14l.8 2.2 2.2.8-2.2.8L19 20l-.8-2.2L16 17l2.2-.8z"/>',
+    short: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.5A8 8 0 1 1 21 12z"/><path d="M9 12h6"/>',
+    long: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 12h6M10 16h6"/>',
+  };
+  function choiceCard({ name, value, title, desc, tag, tooltip, checked, icon, live }) {
+    const label = document.createElement("label");
+    label.className = "choice";
+    if (tooltip) label.title = tooltip;
+    label.innerHTML =
+      `<input type="radio" name="${name}" value="${escapeHtml(value)}"${checked ? " checked" : ""}>` +
+      `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[icon] || ""}</svg>` +
+      `<span class="body"><span class="ttl">${escapeHtml(title)}${tag ? `<span class="tag">${escapeHtml(tag)}</span>` : ""}</span>` +
+      `<span class="dsc" style="display:block">${escapeHtml(desc)}</span>` +
+      (live ? `<span class="live" style="display:block" id="${live}"></span>` : "") + `</span>` +
+      `<span class="dot" aria-hidden="true"></span>`;
+    return label;
+  }
+
+  // ---- Cevap uzunluğu (Otomatik / Kısa / Detaylı) ----
+  const lengthsEl = document.getElementById("lengths");
+  for (const c of [
+    { value: "auto", title: "Otomatik", tag: "Önerilen", icon: "auto", checked: true, live: "lengthDesc",
+      desc: "Evet/hayır sorularında kısa, diğer sorularda ayrıntılı cevap verilir." },
+    { value: "short", title: "Kısa", icon: "short", desc: "Net cevap (Evet / Hayır / Ayara bağlı) ve 2-3 cümlelik gerekçe." },
+    { value: "long", title: "Detaylı", icon: "long", desc: "Başlıklar, örnek senaryolar ve dikkat edilecek noktalarla tam açıklama." },
+  ]) lengthsEl.appendChild(choiceCard({ name: "length", ...c }));
+  // Otomatik: soru evet/hayır türündeyse (sunucu kurallarla belirler, model kullanılmaz) kısa cevap istenir.
+  // Analist yalnızca otomatik tespit yanlışsa Kısa / Detaylı seçer. Seçim kalıcı değil: sayfa açılınca Otomatik.
+  const lengthDescEl = document.getElementById("lengthDesc");
+  let autoShort = false, shapeTimer = null, shapeNo = 0;
+  const selectedLength = () => document.querySelector("input[name=length]:checked")?.value || "auto";
+  function showLengthDesc() {
+    const v = selectedLength();
+    const q = questionEl.value.trim();
+    // Otomatik kartında, yazılan soru için hangisinin uygulanacağı canlı gösterilir.
+    lengthDescEl.textContent = q.length < 6 ? "" :
+      autoShort ? "Bu soru için kısa cevap verilecek (evet/hayır sorusu)." : "Bu soru için ayrıntılı cevap verilecek.";
+    lengthDescEl.style.opacity = v === "auto" ? "1" : ".5";
+  }
+  function scheduleShape() {
+    clearTimeout(shapeTimer);
+    shapeTimer = setTimeout(async () => {
+      const my = ++shapeNo;
+      const question = questionEl.value.trim();
+      let short = false;
+      if (question.length >= 6) try {
+        const res = await fetch("/api/question/shape", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question }),
+        });
+        short = res.ok && (await res.json()).shortAnswer === true;
+      } catch { /* tespit yapılamazsa ayrıntılı varsayılır; sunucu yine kendisi karar verir */ }
+      if (my !== shapeNo) return;
+      autoShort = short;
+      showLengthDesc();
+    }, 350);
+  }
+  document.getElementById("lengths").addEventListener("change", showLengthDesc);
+  questionEl.addEventListener("input", scheduleShape);
+  showLengthDesc();
+  scheduleShape();
 
   // Cevap modları (Hızlı / Dengeli / Derin). Seçim tarayıcıda hatırlanır.
   const modesEl = document.getElementById("modes");
@@ -413,12 +809,16 @@
     let saved = null;
     try { saved = localStorage.getItem("kodAnalistMode"); } catch { /* depolama kapalı olabilir */ }
     const selected = list.find((m) => m.id === saved) || list.find((m) => m.isDefault) || list[0];
+    // Analiste sade açıklama; teknik ayrıntı (düşünme seviyesi, tur sayısı) kartın ipucunda.
+    const MODE_TEXT = {
+      fast: "Basit sorulara kısa sürede cevap almak için kullanılır. Ek doğrulama yapılmaz.",
+      balanced: "Günlük ürün soruları ve iş kurallarını incelemek için kullanılır. Ek doğrulama yapılır.",
+      deep: "Karmaşık iş kuralları ve birden fazla koşul içeren sorular için kullanılır. Daha kapsamlı kod incelemesi ve ek doğrulama yapılır.",
+    };
     for (const m of list) {
-      const label = document.createElement("label");
-      label.className = "mode";
-      label.title = m.description;
-      label.innerHTML = `<input type="radio" name="mode" value="${escapeHtml(m.id)}"${m.id === selected.id ? " checked" : ""}>` +
-        `<span>${escapeHtml(m.label)}</span>`;
+      const label = choiceCard({ name: "mode", value: m.id, title: m.label, icon: ICONS[m.id] ? m.id : "balanced",
+        desc: MODE_TEXT[m.id] || m.description, tooltip: m.description, tag: m.isDefault ? "Önerilen" : "",
+        checked: m.id === selected.id });
       label.querySelector("input").addEventListener("change", (e) => {
         try { localStorage.setItem("kodAnalistMode", e.target.value); } catch { /* yok say */ }
         showModeDesc();
@@ -429,7 +829,8 @@
   }
   // Seçili modun kısa açıklaması seçicinin yanında.
   function showModeDesc() {
-    document.getElementById("modeDesc").textContent = selectedMode()?.description || "";
+    const el = document.getElementById("modeDesc");   // eski yerleşimden kalma; kartlarda açıklama zaten görünüyor
+    if (el) el.textContent = selectedMode()?.description || "";
   }
   function selectedMode() {
     const id = modesEl.querySelector("input[name=mode]:checked")?.value;
@@ -483,14 +884,16 @@
 
   // İhale tipi veya konu değişince açık katalog kaydı kapanır ve liste yeni seçime göre yeniden gelir.
   function onSelectionChange() {
-    try { localStorage.setItem(SELECTION_KEY, JSON.stringify({ scopeId: scopeEl.value, topicId: topicEl.value })); }
+    try { localStorage.setItem(SELECTION_KEY, JSON.stringify({ scopeId: scopeEl.value, topicIds: topicIds() })); }
     catch { /* depolama kapalı olabilir */ }
+    hideMismatch();
     closeCatalogEntry();
     loadCatalog();
     scheduleRelated();
+    scheduleSuggest();
   }
-  scopeEl.addEventListener("change", onSelectionChange);
-  topicEl.addEventListener("change", onSelectionChange);
+  // Tip değişince başka aileye ait (ör. RFQ'da olmayan) konular seçimden düşer.
+  scopeEl.addEventListener("change", () => { setTopics(selectedTopics); onSelectionChange(); });
 
   function markActiveEntry() {
     for (const li of catalogEl.querySelectorAll("li[data-key]")) {
@@ -520,6 +923,8 @@
     return d.innerHTML;
   }
 
+  // Kod değişikliği tarihi: gün düzeyinde (saat, dosya tarihinden tahmin olduğu için gösterilmez).
+  function formatDay(iso) { try { return new Date(iso).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" }); } catch { return iso; } }
   function formatDate(iso) {
     try { return new Date(iso).toLocaleString("tr-TR", { dateStyle: "medium", timeStyle: "short" }); }
     catch { return iso; }
@@ -551,23 +956,27 @@
   function rulesLink() {
     const q = new URLSearchParams();
     if (scopeEl.value) q.set("scope", scopeEl.value);
-    if (topicEl.value) q.set("topic", topicEl.value);
+    if (selectedTopics.length === 1) q.set("topic", selectedTopics[0]);   // kurallar sayfası tek konu filtreler
     return "/rules" + (q.toString() ? "?" + q : "");
   }
 
+  // Seçim hızlı değişince (veya sayfa açılırken iki çağrı birden olunca) geç gelen eski yanıt yenisinin üzerine yazmasın.
+  let catalogReq = 0;
   async function loadCatalog() {
     if (!catalogEnabled) { catalogEl.innerHTML = ""; return; }
+    const my = ++catalogReq;
     const params = new URLSearchParams();
     if (scopeEl.value) params.set("scope", scopeEl.value);
-    if (topicEl.value) params.set("topic", topicEl.value);
+    if (selectedTopics.length) params.set("topic", topicIds().join(","));
     try {
       const res = await fetch("/api/catalog?" + params);
       const data = await res.json();
+      if (my !== catalogReq) return;
       if (!res.ok) { catalogEl.innerHTML = `<span>${escapeHtml(data.error || "Katalog yüklenemedi.")}</span>`; return; }
       const changed = data.filter((e) => !e.upToDate).length;
       catalogEl.innerHTML = data.length === 0
-        ? `<span>Bu ihale tipi ve konuda henüz onaylı kural yok. Cevabı onaylarsanız kataloğa eklenir.</span><a href="/rules">Tüm kurallar →</a>`
-        : `<span>Bu ihale tipi ve konuda <strong>${data.length}</strong> onaylı kural` +
+        ? `<span>Bu seçimde henüz onaylı kural yok. Cevabı onaylarsanız kataloğa eklenir.</span><a href="/rules">Tüm kurallar →</a>`
+        : `<span>Bu seçimde <strong>${data.length}</strong> onaylı kural` +
           (changed ? ` · <span style="color:var(--warn)">${changed} tanesinde kod değişti</span>` : "") +
           `</span><a id="catalogAllLink" href="${rulesLink()}">Tümünü gör →</a>`;
     } catch {
@@ -591,7 +1000,7 @@
     try {
       const res = await fetch("/api/catalog/match", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question, scopeId: scopeEl.value || null, topicId: topicEl.value || null }),
+        body: JSON.stringify({ question, scopeId: scopeEl.value || null, topicIds: topicIds() }),
       });
       m = await res.json();
     } catch { return; }
@@ -615,8 +1024,73 @@
     });
   }
   questionEl.addEventListener("input", scheduleRelated);
+  questionEl.addEventListener("input", scheduleSuggest);
 
   // banner: katalog eşleşmesiyle (Sor düğmesinden) açıldıysa üstte gösterilecek açıklama (HTML).
+  // Önceki sürümler (en yeniden eskiye) iç içe tablo olarak: Sürüm · Tarih · Onaylayan · Durum. Satıra tıklayınca
+  // o sürümün sorusu, notu ve cevabı satırın hemen altında açılır.
+  function renderVersions(history) {
+    if (!history?.length) return "";
+    const rows = history.map((v) =>
+      `<details class="vrow"><summary>` +
+        `<span class="vno">Sürüm ${v.version}</span><span>${formatDate(v.approvedAt)}</span>` +
+        `<span class="vby" title="${escapeHtml(v.approvedBy)}">${escapeHtml(v.approvedBy)}</span>` +
+        `<span class="vst${v.verified === false ? " warn" : ""}">${v.verified === false ? "Doğrulanmamış" : "Doğrulanmış"}</span>` +
+        `<span class="chev" aria-hidden="true">▸</span></summary>` +
+      `<div class="vbody"><div class="vmeta"><strong>Soru:</strong> ${escapeHtml(v.question)}` +
+        (v.note ? `<br><strong>Not:</strong> ${escapeHtml(v.note)}` : "") +
+        (v.originalAnswer ? "<br>Onaylayan, cevabı kaydetmeden önce düzenlemiş." : "") + `</div>` +
+        renderAnswer(v.answer) + `</div></details>`).join("");
+    return `<details class="versions"><summary>Önceki sürümler (${history.length})</summary>` +
+      `<div class="vgrid" role="table" aria-label="Önceki sürümler"><div class="vhead" role="row">` +
+      `<span>Sürüm</span><span>Tarih</span><span class="vby">Onaylayan</span><span class="vst">Durum</span><span></span></div>` +
+      rows + `</div></details>`;
+  }
+
+  // ---- Kayıt sonrası pencere ----
+  // "Kayıtlı soruyu görüntüle": Onaylı kurallar sayfasında bu kayıt açık gelir.
+  // "Yeni soru sor": cevap ve adımlar temizlenir, soru kutusu boşalır (ihale tipi ve konular korunur).
+  // Esc / dışarı tıklama: pencere kapanır, ekran olduğu gibi kalır.
+  function showSavedDialog(saved) {
+    const dlg = document.getElementById("savedDlg");
+    document.getElementById("savedText").textContent = saved.version > 1
+      ? `Sürüm ${saved.version} olarak kaydedildi; önceki cevap “Önceki sürümler” altında duruyor. Onaylı kurallar sayfasından bu cevaba tekrar ulaşabilirsiniz.`
+      : "Onaylı kurallar sayfasından bu cevaba tekrar ulaşabilirsiniz.";
+    dlg.returnValue = "";
+    dlg.addEventListener("close", () => {
+      if (dlg.returnValue === "view")
+        location.href = "/rules?" + new URLSearchParams({ open: `${saved.scopeId}|${saved.id}` });
+      else if (dlg.returnValue === "new") startNewQuestion();
+    }, { once: true });
+    dlg.showModal();
+  }
+  document.getElementById("savedDlg").addEventListener("click", (ev) => {
+    if (ev.target.id === "savedDlg") ev.target.close("");   // pencerenin dışına tıklama
+  });
+
+  function startNewQuestion() {
+    forgetRun();
+    currentRun = null;
+    questionEl.value = "";
+    pasteCut = false;
+    updateQuestionCount();
+    stepsEl.innerHTML = "";
+    answerEl.className = "";
+    answerEl.innerHTML = "";
+    approveEl.innerHTML = "";
+    usageEl.innerHTML = "";
+    clearNotice();
+    hideMismatch();
+    relatedEl.hidden = true;
+    lastAsk = null;
+    runPillEl.hidden = true;
+    setBusy(false, "Ctrl + Enter ile de gönderebilirsiniz. Katalogda cevap yoksa model seçtiğiniz modda inceler.");
+    scheduleSuggest();
+    scheduleShape();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    questionEl.focus({ preventScroll: true });
+  }
+
   async function openCatalogEntry(scopeId, id, banner) {
     hideRun();
     const res = await fetch(`/api/catalog/${encodeURIComponent(scopeId)}/${encodeURIComponent(id)}`);
@@ -627,17 +1101,20 @@
     approveEl.innerHTML = "";
     const status = data.upToDate
       ? '<span class="badge ok">Kod değişmedi, cevap güncel</span>'
-      : `<span class="badge stale">Kod değişti — yeniden doğrulanmalı</span><ul>${data.changes.map((c) => `<li>${escapeHtml(c)}</li>`).join("")}</ul>`;
+      : `<details class="changes"><summary><span class="badge stale">Kod değişti${data.codeChangedAt ? " (" + formatDay(data.codeChangedAt) + ")" : ""} — yeniden doğrulanmalı</span>` +
+        `<span class="more">${data.changes.length} değişikliği göster</span></summary>` +
+        `<ul>${data.changes.map((c) => `<li>${escapeHtml(c)}</li>`).join("")}</ul></details>`;
     const unverified = e.verified === false
       ? ` · <span class="badge stale">Doğrulanmamış${e.mode ? " — " + escapeHtml(modeLabel(e.mode)) + " modda üretildi" : ""}</span>`
       : "";
     answerEl.className = "panel";
     answerEl.innerHTML = (banner ? `<div class="match-banner">${banner}</div>` : "") +
       `<div class="catalog-header"><button class="secondary close-btn" id="closeEntryBtn">Kapat ✕</button>` +
+      `<span class="badge ver">Sürüm ${e.version || 1}</span> ` +
       `Katalogdan · ${escapeHtml(e.approvedBy)} tarafından ${formatDate(e.approvedAt)} tarihinde onaylandı · ${status}${unverified}` +
       (e.originalAnswer ? ' · <span class="badge edited">Onaylarken düzenlendi</span>' : "") +
       (e.note ? `<div><strong>Not:</strong> ${escapeHtml(e.note)}</div>` : "") + `</div>` +
-      `<p><strong>Soru:</strong> ${escapeHtml(e.question)}</p>` + renderAnswer(e.answer);
+      `<p><strong>Soru:</strong> ${escapeHtml(e.question)}</p>` + renderAnswer(e.answer) + renderVersions(e.history);
     document.getElementById("closeEntryBtn").addEventListener("click", closeCatalogEntry);
     document.getElementById("notThisBtn")?.addEventListener("click", () => ask(true));
     answerFromCatalog = true;
@@ -667,7 +1144,7 @@
       const res = await fetch("/api/catalog/match", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question, scopeId: scopeEl.value || null, topicId: topicEl.value || null }),
+        body: JSON.stringify({ question, scopeId: scopeEl.value || null, topicIds: topicIds() }),
       });
       m = await res.json();
     } catch {
@@ -735,7 +1212,7 @@
       : "";
     answerEl.className = "panel";
     answerEl.innerHTML = header + edited + renderAnswer(text);
-    lastAsk = { question: run.question, scopeId: run.scopeId, topicId: run.topicId, answer: text,
+    lastAsk = { question: run.question, scopeId: run.scopeId, topicIds: run.topicIds, answer: text,
                 mode: run.modeId, verified: run.answerVerified,
                 originalAnswer: run.editedAnswer != null ? run.modelAnswer : null };
     showApproveForm();
@@ -847,9 +1324,12 @@
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || res.status);
-      statusSpan.textContent = `Kaydedildi (${data.sources} kod dayanağı izleniyor).`;
+      statusSpan.textContent = data.version > 1
+        ? `Sürüm ${data.version} olarak kaydedildi; önceki cevap "Önceki sürümler" altında duruyor (${data.sources} kod dayanağı izleniyor).`
+        : `Kaydedildi (${data.sources} kod dayanağı izleniyor).`;
       lastAsk = null;
       loadCatalog();
+      showSavedDialog(data);
     } catch (err) {
       statusSpan.textContent = "Kaydedilemedi: " + err.message;
       btn.disabled = false;
@@ -944,8 +1424,15 @@
       `<div class="table-wrap"><table><tr><th>Tur</th><th>Gönderilen girdi</th><th>Önbellekten</th><th>Çıktı</th></tr>${turnRows}</table></div></details>`;
   }
 
+  // "Sor" düğmesi: inceleme sürerken veya konu seçilmemişken kapalı (konusuz soru gönderilemez).
+  let busyNow = false;
+  function updateAskState() {
+    askBtn.disabled = busyNow || selectedTopics.length === 0;
+    askBtn.title = selectedTopics.length === 0 ? "Önce en az bir konu seçin" : "";
+  }
   function setBusy(busy, text) {
-    askBtn.disabled = busy;
+    busyNow = busy;
+    updateAskState();
     statusEl.innerHTML = busy ? '<span class="spinner"></span> ' + text : text;
   }
 
@@ -963,7 +1450,7 @@
   function saveRun(run) {
     try {
       sessionStorage.setItem(RUN_KEY, JSON.stringify({ jobId: run.jobId, question: run.question, scopeId: run.scopeId,
-        topicId: run.topicId, mode: run.modeId, hidden: !!run.keepHidden }));
+        topicIds: run.topicIds, mode: run.modeId, hidden: !!run.keepHidden }));
     } catch { /* depolama kapalıysa yenilemede geri gelmez, başka etkisi yok */ }
   }
   function forgetRun() { try { sessionStorage.removeItem(RUN_KEY); } catch { /* yok say */ } }
@@ -997,13 +1484,14 @@
       try { handleEvent(evt, run); } catch (err) { console.error(err); }
     }
     runPillEl.hidden = true;
+    stepsEl.classList.toggle("running", !(run.finished || run.stopped || run.final || run.failed));
     if (run.finished || run.stopped) setBusy(false, runSummary(run));
     else setBusy(true, run.statusText || "Kod inceleniyor…");
     stepsEl.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function runSummary(run) {
-    if (run.failed) return "İnceleme tamamlanamadı (ayrıntı yukarıda).";
+    if (run.failed) return "İnceleme tamamlanamadı (ayrıntı aşağıda).";
     return run.stepCount + (run.verifiedRun ? " adımda incelendi ve doğrulandı." : " adımda incelendi (doğrulanmadı).");
   }
 
@@ -1038,13 +1526,18 @@
   // İnceleme durum satırı: görünürse ekrandaki satıra, gizliyse şeride yazılır.
   function setRunStatus(run, busy, text) {
     if (busy && text) run.statusText = text;
+    if (run.visible) stepsEl.classList.toggle("running", busy && !run.final && !run.failed);
     if (run.visible) setBusy(busy, text);
-    else { askBtn.disabled = busy; updateRunPill(); }
+    else { busyNow = busy; updateAskState(); updateRunPill(); }
   }
 
   // İnceleme görünümünü sıfırlar (yeni inceleme veya olayları yeniden oynatmadan önce).
   function resetRunView(run) {
-    stepsEl.innerHTML = '<details open><summary>İnceleme adımları</summary></details>';
+    // Adımlar varsayılan olarak kapalı; özet satırında adım sayısı ve son adım, altında yükleme çubuğu görünür.
+    stepsEl.innerHTML = '<details><summary><span class="ttl">İnceleme adımları</span><span class="cnt"></span>' +
+      '<span class="cur"></span></summary></details>' +
+      '<div class="progress" role="progressbar" aria-label="İnceleme devam ediyor"><span></span></div>';
+    stepsEl.classList.add("running");
     answerEl.className = "";
     answerEl.innerHTML = "";
     approveEl.innerHTML = "";
@@ -1074,6 +1567,40 @@
     if (run.visible) handleEvent(evt, run);
   }
 
+  // Kapalı adımlar kutusunun özet satırı: adım sayısı ve en son adım / aşama.
+  function updateStepsSummary(run, text) {
+    const cnt = stepsEl.querySelector("summary .cnt"), cur = stepsEl.querySelector("summary .cur");
+    if (cnt) cnt.textContent = run.stepCount ? `${run.stepCount} adım` : "";
+    if (cur && text) { cur.textContent = text; cur.title = text; }
+  }
+
+  // ---- Model servisi hataları ----
+  const SERVICE_ERRORS = {
+    unavailable: {
+      title: "Şu anda cevap oluşturulamıyor.",
+      text: "AI servisine geçici olarak erişilemiyor. Sorunuz korunmuştur. Lütfen daha sonra tekrar deneyin.",
+      icon: '<path d="M3 3l18 18"/><path d="M8.5 6.3A6 6 0 0 1 17.6 10 4.5 4.5 0 0 1 19.8 18M17 19H7a5 5 0 0 1-1.7-9.7"/>',
+    },
+    timeout: {
+      title: "Cevap süresi aşıldı.",
+      text: "İnceleme beklenen sürede tamamlanamadı. Sorunuz korunmuştur. Daha dar bir konu seçerek veya Hızlı modla tekrar deneyebilirsiniz.",
+      icon: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    },
+  };
+  function showServiceError(kind, run) {
+    const e = SERVICE_ERRORS[kind] || SERVICE_ERRORS.unavailable;
+    answerEl.className = "";
+    answerEl.innerHTML =
+      `<div class="svc-error" role="alert">` +
+      `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${e.icon}</svg>` +
+      `<div><strong>${e.title}</strong><p>${e.text}</p></div>` +
+      `<div class="acts"><button type="button" id="svcRetry">Tekrar dene</button></div></div>`;
+    document.getElementById("svcRetry").addEventListener("click", () => {
+      if (run?.question) questionEl.value = run.question;   // soru korunur (sayfa yenilendiyse de)
+      ask(true);   // katalog yeniden aranmaz; aynı seçimle model tekrar çalışır
+    });
+  }
+
   function handleEvent(evt, run) {
     const closeSteps = () => { const d = stepsEl.querySelector("details"); if (d) d.open = false; };
     if (evt.Type === "step") {
@@ -1082,6 +1609,7 @@
       li.textContent = evt.Text;
       run.stepList.appendChild(li);
       run.stepCount++;
+      updateStepsSummary(run, evt.Text);
     } else if (evt.Type === "phase") {
       const div = document.createElement("div");
       div.className = "phase";
@@ -1089,7 +1617,8 @@
       run.stepsBox.appendChild(div);
       run.stepList = document.createElement("ol");
       run.stepsBox.appendChild(run.stepList);
-      setRunStatus(run, true, evt.Text + "… (Adımlar ve süre aşağıda görünür.)");
+      updateStepsSummary(run, evt.Text);
+      setRunStatus(run, true, evt.Text + "…");
     } else if (evt.Type === "draft") {
       // Doğrulama sürerken taslağı göster; onay formu yalnızca son halde çıkar.
       answerEl.className = "panel";
@@ -1108,6 +1637,7 @@
       run.modelAnswer = evt.Text;
       run.answerVerified = false;
       closeSteps();
+      stepsEl.classList.remove("running");
       showRunAnswer(run);
     } else if (evt.Type === "answer") {
       run.hasAnswer = true;
@@ -1115,12 +1645,20 @@
       run.modelAnswer = evt.Text;
       run.answerVerified = true;
       closeSteps();
+      stepsEl.classList.remove("running");
       showRunAnswer(run);
     } else if (evt.Type === "usage") {
       run.usageText = evt.Text;
       renderUsage(evt.Text);
+    } else if (evt.Type === "service-error") {
+      // Model servisine erişilemedi / süre aşıldı: soru kutuda kalır, "Tekrar dene" aynı soruyu yeniden gönderir.
+      run.failed = true;
+      stepsEl.classList.remove("running");
+      if (run.hasAnswer) showNotice(SERVICE_ERRORS[evt.Text]?.title + " " + SERVICE_ERRORS[evt.Text]?.text);   // gelmiş taslağı silme
+      else showServiceError(evt.Text, run);
     } else if (evt.Type === "error") {
       run.failed = true;
+      stepsEl.classList.remove("running");
       if (run.hasAnswer) {
         showNotice(evt.Text);   // gelmiş cevabı silme
         const header = answerEl.querySelector(".catalog-header");
@@ -1212,8 +1750,56 @@
       } catch { /* sunucuya ulaşılamadı; bir sonraki denemede tekrar */ }
     }
     if (run !== currentRun) return;
+    stepsEl.classList.remove("running");   // inceleme bitti
     if (run.visible) setBusy(false, runSummary(run));
-    else { askBtn.disabled = false; updateRunPill(); }   // gizliyken bitti: şerit "Cevap hazır" olur
+    else { busyNow = false; updateAskState(); updateRunPill(); }   // gizliyken bitti: şerit "Cevap hazır" olur
+  }
+
+  // ---- Seçim kontrolü (model kullanılmaz) ----
+  async function checkSelection(question) {
+    try {
+      const res = await fetch("/api/ask/check", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question, scopeId: scopeEl.value || null, topicIds: topicIds() }),
+      });
+      if (!res.ok) return null;   // kontrol yapılamazsa sunucu /api/ask'te yine kontrol eder
+      return (await res.json()).mismatch || null;
+    } catch { return null; }
+  }
+
+  function hideMismatch() { mismatchEl.hidden = true; mismatchEl.innerHTML = ""; }
+
+  function showMismatch(m) {
+    const acts = [];
+    if (m.suggestedScopeId) {
+      const label = allScopes.find((s) => s.id === m.suggestedScopeId)?.label || m.suggestedScopeId;
+      acts.push(`<button type="button" data-act="scope">Tipi “${escapeHtml(label)}” yap ve sor</button>`);
+    }
+    const sugg = (m.suggestedTopicIds || []).filter((id) => !selectedTopics.includes(id));
+    if (m.kind === "no-topic") {
+      // Konu seçilmedi: önerilen her konu tek tıkla seçilip soru gönderilebilir; yoksa konu menüsü açılır.
+      for (const id of sugg) acts.push(`<button type="button" class="chip" data-act="pick" data-topic="${escapeHtml(id)}">${escapeHtml(topicLabel(id))} seç ve sor</button>`);
+      if (sugg.length > 1) acts.push(`<button type="button" data-act="add">Hepsini seç ve sor</button>`);
+      acts.push(`<button type="button" class="sec" data-act="menu">Konu listesini aç</button>`);
+    } else if (sugg.length) {
+      const names = sugg.map(topicLabel).map((n) => "“" + n + "”").join(", ");
+      if (selectedTopics.length + sugg.length <= maxTopics)
+        acts.push(`<button type="button" data-act="add">${escapeHtml(names)} ekle ve sor</button>`);
+      acts.push(`<button type="button" class="${acts.length ? "sec" : ""}" data-act="replace">Konuyu ${escapeHtml(names)} yap ve sor</button>`);
+    }
+    mismatchEl.innerHTML = `<div>${escapeHtml(m.message || "Soru seçiminizle uyuşmuyor.")}</div>` +
+      (acts.length ? `<div class="acts">${acts.join("")}</div>` : "");
+    mismatchEl.hidden = false;
+    setBusy(false, "");
+    mismatchEl.querySelectorAll("button[data-act]").forEach((b) => b.addEventListener("click", () => {
+      if (b.dataset.act === "menu") { hideMismatch(); toggleTopicMenu(true); topicBtn.focus(); return; }
+      if (b.dataset.act === "scope") { scopeEl.value = m.suggestedScopeId; setTopics(selectedTopics); }
+      else if (b.dataset.act === "pick") setTopics([b.dataset.topic]);
+      else if (b.dataset.act === "add") setTopics([...selectedTopics, ...sugg]);
+      else setTopics(sugg);
+      onSelectionChange();
+      ask(false);
+    }));
   }
 
   // force = true: katalog kontrolünü atla, modeli doğrudan çalıştır ("Yeniden incele" / "Hiçbiri değil").
@@ -1223,10 +1809,14 @@
     if (currentRun && !currentRun.finished && !currentRun.stopped && currentRun.jobId &&
         !confirm("Bir inceleme hâlâ sürüyor. Yeni soruyu başlatırsanız ekran önceki incelemeyi izlemeyi bırakır. Devam edilsin mi?"))
       return;
+    // Soru seçili tip / konularla uyuşmuyorsa model (ve katalog) çağrılmaz; analiste seçimi düzeltmesi önerilir.
+    hideMismatch();
+    const mismatch = await checkSelection(question);
+    if (mismatch) { showMismatch(mismatch); return; }
     if (force !== true && await tryCatalogFirst(question)) return;
     const mode = selectedMode();
     forgetRun();
-    const run = newRun({ question, scopeId: scopeEl.value || null, topicId: topicEl.value || null,
+    const run = newRun({ question, scopeId: scopeEl.value || null, topicIds: topicIds(),
       modeId: mode?.id || null, modeLabel: mode?.label || null });
     setBusy(true, "Kod inceleniyor… Karmaşık sorular birkaç dakika sürebilir.");
 
@@ -1235,8 +1825,18 @@
       res = await fetch("/api/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question, scopeId: run.scopeId, topicId: run.topicId, mode: run.modeId }),
+        body: JSON.stringify({ question, scopeId: run.scopeId, topicIds: run.topicIds, mode: run.modeId, answerLength: selectedLength() }),
       });
+      if (res.status === 409) {
+        const data = await res.json().catch(() => ({}));
+        if (run === currentRun) { forgetRun(); resetRunView(run); stepsEl.innerHTML = ""; showMismatch(data.mismatch || { message: data.error }); setBusy(false, ""); }
+        return;
+      }
+      if (res.status === 400) {   // ör. soru çok uzun: sunucunun mesajı gösterilir, model çağrılmadı
+        const data = await res.json().catch(() => ({}));
+        if (run === currentRun) { forgetRun(); resetRunView(run); stepsEl.innerHTML = ""; showNotice(data.error || "Soru gönderilemedi."); setBusy(false, ""); }
+        return;
+      }
       if (!res.ok || !res.body) throw new Error("Sunucu hatası (" + res.status + ")");
     } catch (err) {
       if (run !== currentRun) return;
@@ -1269,12 +1869,12 @@
     if (!keepHidden) {
       questionEl.value = saved.question || "";
       if (saved.scopeId) scopeEl.value = saved.scopeId;
-      if (saved.topicId) topicEl.value = saved.topicId;
+      setTopics(saved.topicIds || (saved.topicId ? [saved.topicId] : []));
       if (mode) { const radio = modesEl.querySelector(`input[name=mode][value="${CSS.escape(mode.id)}"]`); if (radio) radio.checked = true; }
       if (catalogEnabled) loadCatalog();
     }
 
-    const run = newRun({ question: saved.question, scopeId: saved.scopeId, topicId: saved.topicId,
+    const run = newRun({ question: saved.question, scopeId: saved.scopeId, topicIds: saved.topicIds || (saved.topicId ? [saved.topicId] : []),
       modeId: saved.mode, modeLabel: mode?.label || null });
     run.jobId = saved.jobId;
     if (keepHidden) {

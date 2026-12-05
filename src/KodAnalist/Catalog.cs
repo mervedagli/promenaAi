@@ -17,7 +17,17 @@ public sealed class CatalogEntry
     /// <summary>Bölümleme anahtarı: ihale tipi (seçilmediyse "genel").</summary>
     [JsonPropertyName("scopeId")] public string ScopeId { get; set; } = CatalogService.NoScope;
 
+    /// <summary>İlk (veya tek) konu. Birden çok konu seçilerek onaylanan cevaplarda hepsi <see cref="TopicIds"/> içindedir.</summary>
     [JsonPropertyName("topicId")] public string? TopicId { get; set; }
+
+    /// <summary>Cevabın sorulduğu tüm konular. Eski kayıtlarda yoktur; o kayıtlarda yalnızca <see cref="TopicId"/> vardır.</summary>
+    [JsonPropertyName("topicIds")] public List<string>? TopicIds { get; set; }
+
+    [JsonIgnore] public List<string> AllTopicIds => TopicIds is { Count: > 0 } ? TopicIds : TopicId != null ? [TopicId] : [];
+
+    /// <summary>Konusu belirtilmemiş kayıt her konuda gösterilir; değilse seçili konulardan biriyle kesişmeli.</summary>
+    public bool MatchesTopics(IReadOnlyCollection<string> topicIds) =>
+        topicIds.Count == 0 || AllTopicIds.Count == 0 || AllTopicIds.Any(topicIds.Contains);
     [JsonPropertyName("question")] public string Question { get; set; } = "";
     [JsonPropertyName("answer")] public string Answer { get; set; } = "";
     [JsonPropertyName("note")] public string? Note { get; set; }
@@ -45,6 +55,82 @@ public sealed class CatalogEntry
 
     /// <summary>Cevabın dayandığı kod parçaları ve onay anındaki parmak izleri.</summary>
     [JsonPropertyName("sources")] public List<SourceRef> Sources { get; set; } = [];
+
+    /// <summary>
+    /// Sürüm numarası. Aynı ihale tipinde aynı soru yeniden onaylanınca kayıt yenisiyle değişir, numara bir artar ve
+    /// önceki hali <see cref="History"/> listesine eklenir. Eski kayıtlarda alan yoktur: sürüm 1 sayılır.
+    /// </summary>
+    [JsonPropertyName("version"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Version { get; set; }
+
+    [JsonIgnore] public int CurrentVersion => Version ?? 1;
+
+    /// <summary>Önceki sürümler, en yeniden eskiye. Dayanak/parmak izi saklanmaz (kod değişikliği takibi yalnızca güncel sürüm için).</summary>
+    [JsonPropertyName("history"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<CatalogVersion>? History { get; set; }
+
+    /// <summary>Cosmos'un eşzamanlılık etiketi: iki kişi aynı soruyu aynı anda onaylarsa sürüm kaybolmasın diye.</summary>
+    [JsonPropertyName("_etag"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? ETag { get; set; }
+
+    /// <summary>
+    /// Okurken bu kayda sürüm olarak katılan diğer kayıtların kimlikleri (sürümleme öncesinde aynı soru ayrı kayıt
+    /// olarak kaydedilmişse). Veritabanına yazılmaz; eski bağlantılar (ör. ?open=…) bu kimliklerle de açılır.
+    /// </summary>
+    [JsonIgnore] public List<string> MergedIds { get; set; } = [];
+
+    /// <summary>
+    /// Dayandığı kodun değiştiği tarih (UTC): değişiklik ilk tespit edildiğinde arka plan taraması yazar; kod eski
+    /// haline dönerse veya soru yeniden onaylanırsa temizlenir. Değişen dosyanın güncellenme tarihinden tahmin edilir.
+    /// </summary>
+    [JsonPropertyName("codeChangedAt"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public DateTime? CodeChangedAt { get; set; }
+
+    /// <summary>Bu kaydın şimdiki halinin geçmişe yazılacak kopyası.</summary>
+    public CatalogVersion ToVersion() => new()
+    {
+        Version = CurrentVersion, Question = Question, Answer = Answer, Note = Note, ApprovedBy = ApprovedBy,
+        ApprovedAt = ApprovedAt, Mode = Mode, Verified = Verified, OriginalAnswer = OriginalAnswer,
+        TopicId = TopicId, TopicIds = TopicIds,
+    };
+}
+
+/// <summary>
+/// Denetim kaydı: katalogda geri alınamaz bir işlem (şimdilik silme) yapıldığında kim, ne zaman, neyi yaptı ve
+/// silinen içeriğin tam kopyası. Silinen kural/sürüm gerekirse buradaki kopyadan geri getirilebilir.
+/// </summary>
+public sealed class AuditRecord
+{
+    public const string DeleteQuestion = "delete-question";
+    public const string DeleteVersion = "delete-version";
+
+    [JsonPropertyName("id")] public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    [JsonPropertyName("scopeId")] public string ScopeId { get; set; } = CatalogService.NoScope;
+    [JsonPropertyName("action")] public string Action { get; set; } = "";
+    [JsonPropertyName("at")] public DateTime At { get; set; } = DateTime.UtcNow;
+    [JsonPropertyName("user")] public string User { get; set; } = "";
+    [JsonPropertyName("entryId")] public string EntryId { get; set; } = "";
+    [JsonPropertyName("version")] public int? Version { get; set; }
+    [JsonPropertyName("question")] public string Question { get; set; } = "";
+    [JsonPropertyName("detail")] public string Detail { get; set; } = "";
+    /// <summary>Soru silindiyse: silinen kaydın tamamı (güncel sürüm, dayanaklar ve tüm geçmiş sürümler).</summary>
+    [JsonPropertyName("deletedEntry"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public CatalogEntry? DeletedEntry { get; set; }
+    /// <summary>Soru silindiyse: veritabanından silinen belge kimlikleri (esas kayıt + birleşen eski kopyalar).</summary>
+    [JsonPropertyName("deletedDocIds"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? DeletedDocIds { get; set; }
+    /// <summary>Tek sürüm silindiyse: silinen sürüm.</summary>
+    [JsonPropertyName("deletedVersion"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public CatalogVersion? DeletedVersion { get; set; }
+}
+
+/// <summary>Kural kataloğundaki bir sorunun önceki onaylı sürümü.</summary>
+public sealed class CatalogVersion
+{
+    [JsonPropertyName("version")] public int Version { get; set; }
+    [JsonPropertyName("question")] public string Question { get; set; } = "";
+    [JsonPropertyName("answer")] public string Answer { get; set; } = "";
+    [JsonPropertyName("note")] public string? Note { get; set; }
+    [JsonPropertyName("approvedBy")] public string ApprovedBy { get; set; } = "";
+    [JsonPropertyName("approvedAt")] public DateTime ApprovedAt { get; set; }
+    [JsonPropertyName("mode")] public string? Mode { get; set; }
+    [JsonPropertyName("verified")] public bool? Verified { get; set; }
+    [JsonPropertyName("originalAnswer")] public string? OriginalAnswer { get; set; }
+    [JsonPropertyName("topicId")] public string? TopicId { get; set; }
+    [JsonPropertyName("topicIds")] public List<string>? TopicIds { get; set; }
 }
 
 /// <summary>Cevabın dayandığı bir kod parçası.</summary>
@@ -66,7 +152,11 @@ public sealed class SourceRef
 }
 
 /// <summary>Bir katalog kaydının bugünkü koda göre durumu.</summary>
-public sealed record CatalogFreshness(bool UpToDate, List<string> Changes);
+/// <summary>
+/// Kodun güncel olup olmadığı. ChangedAt: kod değişikliğinin tarihi: kayda yazılmışsa o (ilk tespit edildiği an,
+/// bkz. <see cref="CatalogFreshnessSweeper"/>), yazılmamışsa değişen dosyaların güncellenme tarihinden tahmin.
+/// </summary>
+public sealed record CatalogFreshness(bool UpToDate, List<string> Changes, DateTime? ChangedAt = null);
 
 /// <summary>
 /// Cevaptaki "dosya:satır" referanslarından dayanakları çıkarır ve kod değişip değişmediğini kontrol eder.
@@ -94,7 +184,7 @@ public sealed partial class SourceTracker(CodeTools tools, CodeMapService codeMa
         //    metot varsa (ör. her ihale tipinde) belirsiz olduğu için alınmaz.
         if (queries != null)
         {
-            var scope = scopes.Build(scopeId == CatalogService.NoScope ? null : scopeId, null);
+            var scope = scopes.Build(scopeId == CatalogService.NoScope ? null : scopeId, (string?)null);
             foreach (var id in IdentifierRegex().Matches(answer).Select(m => m.Groups["id"].Value).Distinct())
             {
                 var qualified = id.Contains('.');
@@ -166,6 +256,12 @@ public sealed partial class SourceTracker(CodeTools tools, CodeMapService codeMa
     {
         var queries = codeMap.Current?.Queries;
         var changes = new List<string>();
+        DateTime? fileChanged = null;
+        void Touch(SourceRef s)
+        {
+            var t = tools.LastWriteTimeUtc(s.Repo, s.Path);
+            if (t != null && (fileChanged == null || t > fileChanged)) fileChanged = t;
+        }
 
         foreach (var s in entry.Sources)
         {
@@ -185,14 +281,23 @@ public sealed partial class SourceTracker(CodeTools tools, CodeMapService codeMa
                     continue;
                 }
                 if (method.EndLine > lines.Length || Hash(lines, method.StartLine, method.EndLine) != s.Hash)
+                {
                     changes.Add($"{s.Label}: metodun içeriği değişti ({s.Repo}/{s.Path}:{method.StartLine})");
+                    Touch(s);
+                }
             }
             else if (s.EndLine > lines.Length || Hash(lines, s.StartLine, s.EndLine) != s.Hash)
             {
                 changes.Add($"{s.Label}: satırların içeriği değişti");
+                Touch(s);
             }
         }
-        return new CatalogFreshness(changes.Count == 0, changes);
+        if (changes.Count == 0) return new CatalogFreshness(true, changes);
+        // Kayda yazılmış tespit tarihi esas; yoksa dosya tarihinden tahmin. Dosya onaydan eskiyse tarih bilinmiyor:
+        // bu, kodun değiştiğini değil, bu bilgisayardaki kodun onaylanan koddan farklı (eski) olduğunu gösterir.
+        var recorded = entry.CodeChangedAt is { } r && r > entry.ApprovedAt ? r : (DateTime?)null;
+        var estimate = fileChanged is { } f && f > entry.ApprovedAt ? (f > DateTime.UtcNow ? DateTime.UtcNow : f) : (DateTime?)null;
+        return new CatalogFreshness(false, changes, recorded ?? estimate);
     }
 
     private static string Hash(string[] lines, int start, int end)
@@ -327,15 +432,55 @@ public sealed class CatalogService(CatalogOptions options, ILogger<CatalogServic
     private readonly SemaphoreSlim _initLock = new(1, 1);
     private CosmosClient? _client;
     private Container? _container;
+    private Container? _audit;
 
     public bool IsConfigured => options.IsConfigured;
 
+    /// <summary>
+    /// Onaylı kurallar; aynı ihale tipinde aynı soru tek kayıtta toplanır (bkz. <see cref="GroupVersions"/>).
+    /// Konu filtresi birleştirmeden sonra uygulanır: farklı konuyla kaydedilmiş eski kopya da sürüm olarak görünür.
+    /// </summary>
     public async Task<List<CatalogEntry>> ListAsync(string? scopeId, string? topicId, CancellationToken ct)
     {
+        var grouped = GroupVersions(await ListRawAsync(scopeId, ct));
+        return string.IsNullOrEmpty(topicId) ? grouped : grouped.Where(e => e.AllTopicIds.Contains(topicId)).ToList();
+    }
+
+    /// <summary>
+    /// Sürümleme gelmeden önce aynı soru birden çok kez kaydedilmiş olabilir. Okurken bunlar tek kayıtta birleşir:
+    /// en son onaylanan esas kayıttır, diğerleri (ve onların geçmişi) onay tarihine göre sıralanıp sürüm 1, 2, …
+    /// olarak numaralanır. Veritabanındaki kayıtlar değiştirilmez ve silinmez; o soru yeniden onaylanınca birleşik
+    /// geçmiş esas kayda yazılır. Aynı sürüm iki kez görünmesin diye onay zamanı + onaylayan ile tekilleştirilir.
+    /// </summary>
+    public static List<CatalogEntry> GroupVersions(IEnumerable<CatalogEntry> raw) => raw
+        .GroupBy(e => (e.ScopeId, QuestionMatcher.Normalize(e.Question)))
+        .Select(g => g.Count() == 1 ? g.First() : MergeVersions(g.ToList()))
+        .OrderByDescending(e => e.ApprovedAt)
+        .ToList();
+
+    private static CatalogEntry MergeVersions(List<CatalogEntry> copies)
+    {
+        var primary = copies.OrderByDescending(e => e.ApprovedAt).ThenByDescending(e => e.CurrentVersion).First();
+        var current = (primary.ApprovedAt.Ticks, primary.ApprovedBy);
+        var older = copies.Where(e => e != primary)
+            .SelectMany(e => new[] { e.ToVersion() }.Concat(e.History ?? []))
+            .Concat(primary.History ?? [])
+            .Where(v => (v.ApprovedAt.Ticks, v.ApprovedBy) != current)
+            .DistinctBy(v => (v.ApprovedAt.Ticks, v.ApprovedBy))
+            .OrderBy(v => v.ApprovedAt)
+            .ToList();
+        for (var i = 0; i < older.Count; i++) older[i].Version = i + 1;
+        primary.Version = older.Count + 1;
+        older.Reverse();   // en yeniden eskiye
+        primary.History = older;
+        primary.MergedIds = copies.Where(e => e != primary).Select(e => e.Id).ToList();
+        return primary;
+    }
+
+    private async Task<List<CatalogEntry>> ListRawAsync(string? scopeId, CancellationToken ct)
+    {
         var container = await GetContainerAsync(ct);
-        var query = new QueryDefinition(
-                "SELECT * FROM c WHERE (@topic = null OR c.topicId = @topic) ORDER BY c.approvedAt DESC")
-            .WithParameter("@topic", string.IsNullOrEmpty(topicId) ? null : topicId);
+        var query = new QueryDefinition("SELECT * FROM c ORDER BY c.approvedAt DESC");
 
         var requestOptions = new QueryRequestOptions();
         if (!string.IsNullOrEmpty(scopeId))
@@ -348,23 +493,163 @@ public sealed class CatalogService(CatalogOptions options, ILogger<CatalogServic
         return result;
     }
 
-    public async Task<CatalogEntry?> GetAsync(string scopeId, string id, CancellationToken ct)
+    /// <summary>Kayıt, aynı sorunun diğer kopyalarıyla birleşmiş haliyle (sürümleriyle) döner; birleşen kopyanın kimliğiyle de bulunur.</summary>
+    public async Task<CatalogEntry?> GetAsync(string scopeId, string id, CancellationToken ct) =>
+        (await ListAsync(scopeId, null, ct)).FirstOrDefault(e => e.Id == id || e.MergedIds.Contains(id));
+
+    /// <summary>
+    /// Soruyu tüm sürümleriyle siler: esas kayıt ve okurken ona birleşen eski kopyalar (aynı sorunun sürümleme öncesi
+    /// kayıtları). Silinen sürüm sayısını döner; kayıt yoksa null. Geri alınamaz.
+    /// </summary>
+    public async Task<int?> DeleteQuestionAsync(string scopeId, string id, string deletedBy, CancellationToken ct)
+    {
+        var entry = await GetAsync(scopeId, id, ct);
+        if (entry == null) return null;
+        var container = await GetContainerAsync(ct);
+        // Önce denetim kaydı (silinen içeriğin tam kopyasıyla); yazılamazsa hata fırlar ve hiçbir şey silinmez.
+        await WriteAuditAsync(new AuditRecord
+        {
+            ScopeId = scopeId, Action = AuditRecord.DeleteQuestion, EntryId = entry.Id, Version = entry.CurrentVersion,
+            Question = entry.Question, User = deletedBy,
+            Detail = $"Soru tüm sürümleriyle silindi ({1 + (entry.History?.Count ?? 0)} sürüm).",
+            DeletedEntry = entry, DeletedDocIds = [entry.Id, .. entry.MergedIds],
+        }, ct);
+        foreach (var docId in new[] { entry.Id }.Concat(entry.MergedIds))
+        {
+            try { await container.DeleteItemAsync<CatalogEntry>(docId, new PartitionKey(scopeId), cancellationToken: ct); }
+            catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.NotFound) { /* bu arada silinmiş */ }
+        }
+        return 1 + (entry.History?.Count ?? 0);
+    }
+
+    /// <summary>
+    /// Bir önceki sürümü siler; güncel sürüme ve diğer sürümlere dokunmaz. Sürüm, esas kaydın geçmişinden çıkarılır;
+    /// sürümleme öncesinden kalan ayrı bir kopyaysa o kopya silinir. Sürümler onay zamanı + onaylayan ile eşleştirilir.
+    /// Güncel sürüm buradan silinemez (o, sorunun tamamını silmek demektir). Sonuç: false = sürüm bulunamadı.
+    /// </summary>
+    public async Task<bool> DeleteVersionAsync(string scopeId, string id, int version, string deletedBy, CancellationToken ct)
     {
         var container = await GetContainerAsync(ct);
-        try
+        var audited = false;
+        for (var attempt = 1; ; attempt++)
         {
-            return (await container.ReadItemAsync<CatalogEntry>(id, new PartitionKey(scopeId), cancellationToken: ct)).Resource;
+            var entry = await GetAsync(scopeId, id, ct);
+            var target = entry?.History?.FirstOrDefault(v => v.Version == version);
+            if (entry == null || target == null) return false;
+            var key = (target.ApprovedAt.Ticks, target.ApprovedBy);
+
+            // Önce denetim kaydı (silinen sürümün tam kopyası); yazılamazsa hiçbir şey silinmez. Yeniden denemede tekrar yazılmaz.
+            if (!audited)
+            {
+                await WriteAuditAsync(new AuditRecord
+                {
+                    ScopeId = scopeId, Action = AuditRecord.DeleteVersion, EntryId = entry.Id, Version = target.Version,
+                    Question = entry.Question, User = deletedBy,
+                    Detail = $"Sürüm {target.Version} silindi (güncel sürüm {entry.CurrentVersion} ve diğerleri kaldı).",
+                    DeletedVersion = target,
+                }, ct);
+                audited = true;
+            }
+
+            // 1) Sürümleme öncesinden kalan ayrı kopya ise o kopyayı sil.
+            foreach (var docId in entry.MergedIds)
+            {
+                CatalogEntry copy;
+                try { copy = (await container.ReadItemAsync<CatalogEntry>(docId, new PartitionKey(scopeId), cancellationToken: ct)).Resource; }
+                catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.NotFound) { continue; }
+                if ((copy.ApprovedAt.Ticks, copy.ApprovedBy) == key)
+                    await container.DeleteItemAsync<CatalogEntry>(docId, new PartitionKey(scopeId), cancellationToken: ct);
+            }
+
+            // 2) Esas kaydın kayıtlı geçmişinde varsa oradan çıkar (eşzamanlı yazımda ETag ile tekrar dene).
+            CatalogEntry raw;
+            try { raw = (await container.ReadItemAsync<CatalogEntry>(entry.Id, new PartitionKey(scopeId), cancellationToken: ct)).Resource; }
+            catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.NotFound) { return true; }
+            if (raw.History == null || !raw.History.Any(v => (v.ApprovedAt.Ticks, v.ApprovedBy) == key)) return true;
+            var etag = raw.ETag;
+            raw.History = raw.History.Where(v => (v.ApprovedAt.Ticks, v.ApprovedBy) != key).ToList();
+            if (raw.History.Count == 0) raw.History = null;
+            raw.ETag = null;
+            try
+            {
+                await container.ReplaceItemAsync(raw, raw.Id, new PartitionKey(scopeId), new ItemRequestOptions { IfMatchEtag = etag }, ct);
+                return true;
+            }
+            catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.PreconditionFailed && attempt < 3) { }
         }
-        catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
-        {
-            return null;
-        }
+    }
+
+    /// <summary>Yalnızca kod değişikliği tarihini günceller (kaydın geri kalanına dokunmaz). null: alanı siler.</summary>
+    public async Task SetCodeChangedAtAsync(string scopeId, string id, DateTime? value, CancellationToken ct)
+    {
+        var container = await GetContainerAsync(ct);
+        var op = value is { } v ? PatchOperation.Set("/codeChangedAt", v) : PatchOperation.Remove("/codeChangedAt");
+        await container.PatchItemAsync<CatalogEntry>(id, new PartitionKey(scopeId), [op], cancellationToken: ct);
+    }
+
+    /// <summary>Denetim kaydı yazar (audit container). Hata fırlatır: çağıran işlem kayıtsız devam etmemeli.</summary>
+    public async Task WriteAuditAsync(AuditRecord record, CancellationToken ct)
+    {
+        await GetContainerAsync(ct);
+        await _audit!.CreateItemAsync(record, new PartitionKey(record.ScopeId), cancellationToken: ct);
+    }
+
+    /// <summary>Son denetim kayıtları (en yeniden eskiye); ihale tipi verilirse yalnızca o bölüm.</summary>
+    public async Task<List<AuditRecord>> ListAuditAsync(string? scopeId, int limit, CancellationToken ct)
+    {
+        await GetContainerAsync(ct);
+        var query = new QueryDefinition("SELECT TOP @n * FROM c ORDER BY c.at DESC").WithParameter("@n", Math.Clamp(limit, 1, 500));
+        var requestOptions = new QueryRequestOptions();
+        if (!string.IsNullOrEmpty(scopeId)) requestOptions.PartitionKey = new PartitionKey(scopeId);
+        var result = new List<AuditRecord>();
+        using var iterator = _audit!.GetItemQueryIterator<AuditRecord>(query, requestOptions: requestOptions);
+        while (iterator.HasMoreResults) result.AddRange(await iterator.ReadNextAsync(ct));
+        return result;
     }
 
     public async Task<CatalogEntry> SaveAsync(CatalogEntry entry, CancellationToken ct)
     {
         var container = await GetContainerAsync(ct);
         return (await container.UpsertItemAsync(entry, new PartitionKey(entry.ScopeId), cancellationToken: ct)).Resource;
+    }
+
+    /// <summary>
+    /// Sürümlü kayıt: aynı ihale tipinde aynı soru (büyük/küçük harf, boşluk ve noktalama farkı gözetilmez) zaten
+    /// varsa yeni cevap o kaydın yeni sürümü olur; önceki hali geçmişe eklenir. Yoksa sürüm 1 olarak yeni kayıt açılır.
+    /// İki kişi aynı anda onaylarsa (ETag çakışması) kayıt yeniden okunup tekrar denenir; hiçbir sürüm kaybolmaz.
+    /// </summary>
+    public async Task<CatalogEntry> SaveVersionAsync(CatalogEntry entry, CancellationToken ct)
+    {
+        var container = await GetContainerAsync(ct);
+        for (var attempt = 1; ; attempt++)
+        {
+            // Aynı soru birden çok kez (sürümleme öncesinde) kaydedilmişse en son onaylanan esas alınır.
+            var existing = (await ListAsync(entry.ScopeId, null, ct))
+                .Where(e => QuestionMatcher.IsSame(e.Question, entry.Question))
+                .OrderByDescending(e => e.ApprovedAt)
+                .FirstOrDefault();
+            if (existing == null)
+            {
+                entry.Version = 1;
+                entry.History = null;
+                entry.ETag = null;
+                return (await container.CreateItemAsync(entry, new PartitionKey(entry.ScopeId), cancellationToken: ct)).Resource;
+            }
+
+            entry.Id = existing.Id;
+            entry.Version = existing.CurrentVersion + 1;
+            entry.History = [existing.ToVersion(), .. existing.History ?? []];
+            entry.ETag = null;
+            try
+            {
+                return (await container.ReplaceItemAsync(entry, entry.Id, new PartitionKey(entry.ScopeId),
+                    new ItemRequestOptions { IfMatchEtag = existing.ETag }, ct)).Resource;
+            }
+            catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.PreconditionFailed && attempt < 3)
+            {
+                // Bu arada başkası yeni sürüm kaydetti: güncel hali okuyup onun üzerine sürüm ekle.
+            }
+        }
     }
 
     private async Task<Container> GetContainerAsync(CancellationToken ct)
@@ -392,11 +677,13 @@ public sealed class CatalogService(CatalogOptions options, ILogger<CatalogServic
                 // Anahtarla bağlanıldığında veritabanı ve kapsayıcı yoksa oluşturulur.
                 // (Entra ID ile bu işlem yetki gerektirir; yoksa Azure'da önceden oluşturulmuş olmalıdır.)
                 Database db = await _client.CreateDatabaseIfNotExistsAsync(options.Database, cancellationToken: ct);
+                _audit = await db.CreateContainerIfNotExistsAsync(options.AuditContainer, "/scopeId", cancellationToken: ct);
                 _container = await db.CreateContainerIfNotExistsAsync(options.Container, "/scopeId", cancellationToken: ct);
             }
             catch (CosmosException ex) when (ex.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized)
             {
                 logger.LogWarning("Cosmos veritabanı/kapsayıcı oluşturulamadı ({Status}); var olduğu varsayılıyor.", ex.StatusCode);
+                _audit = _client.GetContainer(options.Database, options.AuditContainer);
                 _container = _client.GetContainer(options.Database, options.Container);
             }
 

@@ -26,13 +26,15 @@ public sealed partial class AnalystAgent(
     /// Cevap modu (Hızlı / Dengeli / Derin): düşünme seviyesi, araç turu sınırı ve doğrulama şekli.
     /// Doğrulama yapılmayan modlarda cevap "doğrulanmamış" olarak işaretlenir; analist yine de onaylayabilir.
     /// </param>
-    public async Task RunAsync(string question, AnalysisScope scope, AnswerModeOptions mode, Func<AgentEvent, Task> emit, CancellationToken ct)
+    /// <param name="answerLength">"auto" (varsayılan: soru biçimine göre), "short" (kısa, net) veya "long" (ayrıntılı).</param>
+    public async Task RunAsync(string question, AnalysisScope scope, AnswerModeOptions mode, Func<AgentEvent, Task> emit, CancellationToken ct,
+        string? answerLength = null)
     {
         var draftUsage = new UsageTotals();
         var verifyUsage = new UsageTotals();
         try
         {
-            await RunPhasesAsync(question, scope, mode, emit, ct, draftUsage, verifyUsage);
+            await RunPhasesAsync(question, scope, mode, emit, ct, draftUsage, verifyUsage, answerLength);
         }
         finally
         {
@@ -46,7 +48,7 @@ public sealed partial class AnalystAgent(
     }
 
     private async Task RunPhasesAsync(string question, AnalysisScope scope, AnswerModeOptions mode, Func<AgentEvent, Task> emit, CancellationToken ct,
-        UsageTotals draftUsage, UsageTotals verifyUsage)
+        UsageTotals draftUsage, UsageTotals verifyUsage, string? answerLength)
     {
         // 1. Aşama: kapsam bilgisiyle kodu incele ve taslak cevabı hazırla.
         await emit(new AgentEvent("phase", "1. aşama: Kod inceleniyor ve cevap hazırlanıyor"));
@@ -66,11 +68,21 @@ public sealed partial class AnalystAgent(
         List<ContentBlockParam> firstContent = [];
         if (shared.Length > 0)
             firstContent.Add(new TextBlockParam { Text = shared.ToString(), CacheControl = SharedCache() });
-        firstContent.Add(new TextBlockParam { Text = "## Soru\n" + question + BudgetNote(mode.MaxToolTurns) });
+        // Evet/hayır sorularında (kurallarla tespit, model kullanılmaz) kısa cevap istenir; talimat soruyla birlikte
+        // gider (ortak önbellek bloğunu bozmaz) ve doğrulama da aynı konuşmada olduğu için onu görür.
+        var closed = QuestionShape.WantsShortAnswer(question, answerLength);
+        if (closed)
+            await emit(new AgentEvent("step", answerLength == "short"
+                ? "Kısa cevap seçildi: kısa ve net cevap istenecek"
+                : "Evet/hayır sorusu algılandı: kısa ve net cevap istenecek"));
+        var questionText = question + (closed ? QuestionShape.ShortAnswerNote : "") + BudgetNote(mode.MaxToolTurns);
+        firstContent.Add(new TextBlockParam { Text = "## Soru\n" + questionText });
         List<MessageParam> conversation = [new UserMessageParam { Content = firstContent }];
 
         // GPT karşılaştırma modu: aynı paketler, araçlar ve doğrulama; yalnızca model çağrısı Responses API'ye gider.
-        var gpt = mode.IsOpenAi ? new GptConversation(shared.ToString(), question + BudgetNote(mode.MaxToolTurns), scope) : null;
+        // GPT'de cevap uzunluğu ayrıca "text.verbosity" ile de ayarlanır: Kısa → low, Detaylı → high, diğerleri model varsayılanı.
+        var verbosity = string.Equals(answerLength, "long", StringComparison.OrdinalIgnoreCase) ? "high" : closed ? "low" : null;
+        var gpt = mode.IsOpenAi ? new GptConversation(shared.ToString(), questionText, scope) { Verbosity = verbosity } : null;
 
         // Konuşmaya giren tüm kod (başlangıç paketi + araç sonuçları): doğrulamada aynı kodu tekrar göndermemek için.
         var seen = new StringBuilder(shared.ToString());
@@ -684,6 +696,7 @@ public sealed partial class AnalystAgent(
 
             ## Çıktı
             - Bir denetim raporu DEĞİL, analiste gidecek **tam ve son cevabı** sistem talimatındaki cevap biçimiyle yaz.
+              Soruda "KISA CEVAP" istendiyse son cevap da o kısa biçimde olsun; doğrulama sırasında uzatma.
               Taslağa atıf yapma ("yukarıdaki gibi" deme); cevap tek başına okunabilmeli.
             - Doğrulanmış kısımları aynen tut; yalnızca hatalıları düzelt ve eksikleri ekle.
             - Teknik dayanaklar bölümünün en sonuna "### Doğrulama notları" alt başlığı ekle; taslağa göre neleri

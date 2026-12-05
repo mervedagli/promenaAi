@@ -26,6 +26,12 @@ public sealed partial class AnalystAgent
         public JsonArray Input { get; } = [];
         public string CacheKey { get; }
 
+        /// <summary>
+        /// Cevap metninin uzunluğu (Responses API "text.verbosity": low / medium / high). null: gönderilmez, model
+        /// varsayılanı (medium) kullanılır. Kısa cevapta "low", Detaylı seçiminde "high".
+        /// </summary>
+        public string? Verbosity { get; init; }
+
         public GptConversation(string shared, string question, AnalysisScope scope)
         {
             // Ortak kısım (kapsam + başlangıç paketi) önde, soru arkada: önek önbelleği sorular arasında tutar.
@@ -33,7 +39,7 @@ public sealed partial class AnalystAgent
             if (!string.IsNullOrEmpty(shared)) content.Add(InputText(shared));
             content.Add(InputText("## Soru\n" + question));
             Input.Add(new JsonObject { ["role"] = "user", ["content"] = content });
-            CacheKey = "promena-" + (scope.Scope?.Id ?? "genel") + "-" + (scope.Topic?.Id ?? "genel");
+            CacheKey = "promena-" + (scope.Scope?.Id ?? "genel") + "-" + scope.TopicKey;
         }
 
         public void AddUserText(string text) =>
@@ -66,6 +72,8 @@ public sealed partial class AnalystAgent
                 ["include"] = new JsonArray("reasoning.encrypted_content"),
                 ["prompt_cache_key"] = conv.CacheKey,
             };
+            if (conv.Verbosity != null && !_verbosityUnsupported)
+                body["text"] = new JsonObject { ["verbosity"] = conv.Verbosity };
 
             var timer = System.Diagnostics.Stopwatch.StartNew();
             var response = await PostGptAsync(body, ct);
@@ -155,6 +163,12 @@ public sealed partial class AnalystAgent
     }
 
     /// <summary>İsteği gönderir; 429 ve 5xx hatalarında birkaç kez bekleyip yeniden dener.</summary>
+    /// <summary>
+    /// Dağıtım "text.verbosity" parametresini desteklemiyorsa (400) bir kez işaretlenir; sonraki isteklerde gönderilmez.
+    /// Kısa cevap talimatı soru metninde olduğu için cevap yine kısalır, yalnızca parametrenin ek etkisi kaybolur.
+    /// </summary>
+    private static volatile bool _verbosityUnsupported;
+
     private async Task<JsonObject> PostGptAsync(JsonObject body, CancellationToken ct)
     {
         var http = httpFactory.CreateClient("openai");
@@ -178,11 +192,22 @@ public sealed partial class AnalystAgent
             if (response.IsSuccessStatusCode)
                 return JsonNode.Parse(text) as JsonObject ?? throw new InvalidOperationException("GPT cevabı okunamadı.");
 
+            if (response.StatusCode == HttpStatusCode.BadRequest && body.ContainsKey("text")
+                && text.Contains("verbosity", StringComparison.OrdinalIgnoreCase))
+            {
+                _verbosityUnsupported = true;
+                logger.LogWarning("GPT dağıtımı text.verbosity parametresini desteklemiyor; parametre gönderilmeden tekrar deneniyor. {Body}",
+                    text.Length > 500 ? text[..500] : text);
+                body.Remove("text");
+                payload = body.ToJsonString();
+                continue;
+            }
+
             var retryable = response.StatusCode == HttpStatusCode.TooManyRequests || (int)response.StatusCode >= 500;
             if (!retryable || attempt >= 4)
             {
                 logger.LogError("GPT isteği başarısız: {Status} {Body}", (int)response.StatusCode, text.Length > 2000 ? text[..2000] : text);
-                throw new HttpRequestException($"GPT isteği başarısız ({(int)response.StatusCode}): {ExtractError(text)}");
+                throw new HttpRequestException($"GPT isteği başarısız ({(int)response.StatusCode}): {ExtractError(text)}", null, response.StatusCode);
             }
 
             var wait = response.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(5 * attempt);

@@ -63,11 +63,31 @@ public sealed partial class EvidenceBuilder(CodeTools tools, CodeMapService code
     /// bunların yardımcı metotları ve ekran doğrulamaları. Taslak olmadığı için yalnızca kapsamdan hesaplanır.
     /// Giriş noktası yoksa null döner.
     /// </summary>
-    public string? BuildStarterPack(AnalysisScope scope) =>
-        scope.Topic?.IsConcept == true ? BuildConceptPack(scope, scope.Topic) :
+    public string? BuildStarterPack(AnalysisScope scope)
+    {
+        if (scope.Topics.Count <= 1) return BuildTopicStarterPack(scope, MaxTotalChars);
+
+        // Birden çok konu: her konu kendi paketini hazırlar; toplam boyut büyümesin diye bütçe konular arasında bölünür.
+        var perTopic = Math.Max(MinMultiTopicPackChars, MaxMultiTopicPackChars / scope.Topics.Count);
+        var sb = new StringBuilder();
+        foreach (var topic in scope.Topics)
+        {
+            var pack = BuildTopicStarterPack(scope.ForTopic(topic), perTopic);
+            if (string.IsNullOrEmpty(pack)) continue;
+            sb.AppendLine($"# Konu: {topic.Label}").AppendLine().AppendLine(pack).AppendLine();
+        }
+        return sb.Length == 0 ? null : sb.ToString();
+    }
+
+    /// <summary>Birden çok konu seçildiğinde başlangıç paketlerinin toplam üst sınırı (karakter).</summary>
+    private const int MaxMultiTopicPackChars = 240_000;
+    private const int MinMultiTopicPackChars = 50_000;
+
+    private string? BuildTopicStarterPack(AnalysisScope scope, int maxChars) =>
+        scope.Topic?.IsConcept == true ? BuildConceptPack(scope, scope.Topic, maxChars) :
         scope.EntryTargets.Count == 0 ? null : Build("", scope, "Başlangıç kod paketi",
             "Aşağıdaki kod parçaları, seçilen konunun giriş noktasından başlayarak kod haritasıyla bulunan akış ve kontrol " +
-            "metotlarıdır; program tarafından doğrudan dosyalardan kesildi. Satır numaraları günceldir.");
+            "metotlarıdır; program tarafından doğrudan dosyalardan kesildi. Satır numaraları günceldir.", maxChars: maxChars);
 
     public string Build(string draft, AnalysisScope scope) => Build(draft, scope, "Kanıt paketi",
         "Aşağıdaki kod parçaları, taslaktaki referanslar ve kod haritası kullanılarak program tarafından doğrudan " +
@@ -119,7 +139,8 @@ public sealed partial class EvidenceBuilder(CodeTools tools, CodeMapService code
     }
 
     private string Build(string draft, AnalysisScope scope, string title, string intro,
-        Dictionary<(string Repo, string Path), List<(int A, int B)>>? covered = null, string? alreadySent = null)
+        Dictionary<(string Repo, string Path), List<(int A, int B)>>? covered = null, string? alreadySent = null,
+        int maxChars = MaxTotalChars)
     {
         var ranges = new List<Range>();
         var flowText = new StringBuilder();
@@ -241,7 +262,7 @@ public sealed partial class EvidenceBuilder(CodeTools tools, CodeMapService code
             }
         }
 
-        return Render(title, intro, flowText.ToString(), ranges, covered);
+        return Render(title, intro, flowText.ToString(), ranges, covered, maxChars);
     }
 
     // ---------------- Kavram konuları ----------------
@@ -260,7 +281,7 @@ public sealed partial class EvidenceBuilder(CodeTools tools, CodeMapService code
     /// satırlar da eklenir. Toplam boyut <see cref="TopicDefinition.MaxPackChars"/> ile sınırlıdır.
     /// İhale tipi seçilmemişse (kapsam yoksa) null döner: tüm repolarda bu arama çok geniş olur.
     /// </summary>
-    private string? BuildConceptPack(AnalysisScope scope, TopicDefinition topic)
+    private string? BuildConceptPack(AnalysisScope scope, TopicDefinition topic, int maxChars = MaxTotalChars)
     {
         var current = codeMap.Current;
         if (current == null || !scope.HasFileScope) return null;
@@ -289,11 +310,22 @@ public sealed partial class EvidenceBuilder(CodeTools tools, CodeMapService code
                         + (coreTypes.Contains(m.Type) ? 5 : 0);
             hits.Add((m, matchLines.Count, length, score, matchLines));
         }
-        if (hits.Count == 0) return null;
         hits = hits.OrderByDescending(h => h.Score).ToList();
 
+        // Kavramın bu tipteki izi (program sayar): tipin kendi sınıfları / ortak taban sınıflar / ekranlar.
+        // "X tipinde baz fiyat var mı?" gibi varlık sorularında modelin hızlı ve güvenle cevap vermesini sağlar.
+        var frontendFiles = scope.Files.Where(f => f.StartsWith("promena_frontend|", StringComparison.Ordinal))
+            .Select(f => f["promena_frontend|".Length..]).ToList();
+        var frontendHits = frontendFiles
+            .Select(f => (File: f, Count: tools.ReadLines("promena_frontend", f)?.Count(l => symbol.IsMatch(l)) ?? 0))
+            .Where(x => x.Count > 0).ToList();
+        var footprint = BuildConceptFootprint(scope, topic, hits.Select(h => h.M).ToList(), coreTypes, frontendHits);
+        if (hits.Count == 0 && frontendHits.Count == 0)
+            return Render("Başlangıç kod paketi",
+                $"Seçilen kavram konusu: **{topic.Label}** (koddaki adları: `{topic.SymbolPattern}`).", footprint, []);
+
         // Dizin: modelin paketi okumadan nerelere bakacağını görmesi için (gövdesi pakete sığmayanlar dahil).
-        var index = new StringBuilder();
+        var index = new StringBuilder(footprint);
         index.AppendLine($"### Kavramın geçtiği metotlar ({hits.Count}; önem sırasıyla)");
         foreach (var h in hits.Take(ConceptMaxIndexLines))
             index.AppendLine($"- {h.M.Type}.{h.M.Name} — {h.M.Repo}/{h.M.File}:{h.M.StartLine}-{h.M.EndLine} ({h.Matches} yerde)");
@@ -301,7 +333,7 @@ public sealed partial class EvidenceBuilder(CodeTools tools, CodeMapService code
         index.AppendLine();
 
         // Gövdeler: önem sırasıyla, bütçe dolana kadar.
-        var budget = Math.Max(10_000, topic.MaxPackChars) - index.Length;
+        var budget = Math.Max(10_000, Math.Min(topic.MaxPackChars, maxChars)) - index.Length;
         var ranges = new List<Range>();
         var used = 0;
         foreach (var h in hits)
@@ -340,7 +372,34 @@ public sealed partial class EvidenceBuilder(CodeTools tools, CodeMapService code
             $"Seçilen kavram konusu: **{topic.Label}** (koddaki adları: `{topic.SymbolPattern}`). Aşağıda seçili ihale tipinin " +
             "kodunda bu adların geçtiği metotlar var; program tarafından kod haritası ve dosyalardan kesildi, satır numaraları " +
             "günceldir. Uzun metotlardan yalnızca kavramın geçtiği satırlar ve çevresi alındı; gerekirse read_method ile tamamını oku.",
-            index.ToString(), ranges);
+            index.ToString(), ranges, maxChars: maxChars + index.Length);
+    }
+
+    /// <summary>
+    /// Kavramın seçili tipteki izi: tipin kendi sınıflarında, ortak taban sınıflarda ve ekranlarda kaç yerde geçtiği.
+    /// Ortak taban sınıflar tüm tiplerde çalışır ama içlerinde tipe göre koşul olabilir (ör. yalnızca Grup Toplamlı).
+    /// </summary>
+    private static string BuildConceptFootprint(AnalysisScope scope, TopicDefinition topic, List<MethodNode> methods,
+        HashSet<string> coreTypes, List<(string File, int Count)> frontendHits)
+    {
+        var own = methods.Where(m => coreTypes.Contains(m.Type)).ToList();
+        var shared = methods.Where(m => !coreTypes.Contains(m.Type)).ToList();
+        var tip = scope.Scope?.Label ?? "seçili tip";
+        var sb = new StringBuilder();
+        sb.AppendLine($"### Kavramın {tip} kodundaki izi (program saydı)");
+        sb.AppendLine($"- Tipin kendi sınıflarında `{topic.SymbolPattern}` geçen metot: **{own.Count}**" +
+                      (own.Count > 0 ? $" ({string.Join(", ", own.Take(5).Select(m => m.Type + "." + m.Name))}{(own.Count > 5 ? ", …" : "")})" : ""));
+        sb.AppendLine($"- Ortak taban sınıflarda geçen metot: **{shared.Count}**" +
+                      (shared.Count > 0 ? " (bu kod birden çok tipte çalışır; içinde tipe göre koşul olup olmadığına bak)" : ""));
+        sb.AppendLine($"- Tipin ekran dosyalarında geçen satır: **{frontendHits.Sum(x => x.Count)}** ({frontendHits.Count} dosya)");
+        if (own.Count == 0 && frontendHits.Count == 0)
+            sb.AppendLine(shared.Count == 0
+                ? $"- Sonuç: Kavram {tip} kodunda ve ekranlarında hiç geçmiyor. Varlık sorusuysa cevap büyük olasılıkla \"yok\"tur; " +
+                  "tek bir search_code ile teyit et, uzun araştırma yapma."
+                : $"- Sonuç: Kavram {tip} tipinin kendi kodunda ve ekranlarında geçmiyor; yalnızca ortak kodda geçiyor. Ortak koddaki " +
+                  "geçişlerin bu tipi kapsayıp kapsamadığını (ihale tipi koşulları) kontrol et; kapsamıyorsa cevap \"yok\"tur.");
+        sb.AppendLine();
+        return sb.ToString();
     }
 
     /// <summary>Uzun metottan: imza satırları + kavramın geçtiği satırların çevresi.</summary>
@@ -409,7 +468,7 @@ public sealed partial class EvidenceBuilder(CodeTools tools, CodeMapService code
     }
 
     private string Render(string title, string intro, string flowText, List<Range> ranges,
-        Dictionary<(string Repo, string Path), List<(int A, int B)>>? covered = null)
+        Dictionary<(string Repo, string Path), List<(int A, int B)>>? covered = null, int maxChars = MaxTotalChars)
     {
         var skipped = 0;
         var sb = new StringBuilder();
@@ -442,7 +501,7 @@ public sealed partial class EvidenceBuilder(CodeTools tools, CodeMapService code
             if (r.End > end) block.AppendLine($"... (devamı kesildi, gerekirse read_file ile {end + 1}. satırdan oku)");
             block.AppendLine("```");
 
-            if (sb.Length + block.Length > MaxTotalChars) { truncated++; continue; }
+            if (sb.Length + block.Length > maxChars) { truncated++; continue; }
             sb.Append(block);
         }
 

@@ -32,6 +32,21 @@ AnswerModeOptions ResolveMode(string? id, bool fastMode) =>
     ?? (fastMode ? answerModes.FirstOrDefault(m => !m.Verifies) : null)
     ?? defaultMode;
 
+// Konu kimlikleri: yeni ekran TopicIds dizisi, eski istekler tek TopicId gönderir.
+static string[] TopicIdsOf(string? topicId, string[]? topicIds) =>
+    (topicIds is { Length: > 0 } ? topicIds : string.IsNullOrEmpty(topicId) ? [] : [topicId])
+    .Where(t => !string.IsNullOrWhiteSpace(t)).Distinct().ToArray();
+
+// Adres parametresi: "a,b,c" → [a, b, c].
+static string[] SplitIds(string? value) =>
+    string.IsNullOrWhiteSpace(value) ? [] : value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+static ScopeMismatch? CheckSelection(AskRequest req, ScopeService scopes, ScopeGuard guard)
+{
+    var scope = scopes.FindScope(req.ScopeId);
+    return guard.Check(req.Question ?? "", scope, scopes.ResolveTopics(scope, TopicIdsOf(req.TopicId, req.TopicIds)));
+}
+
 // API anahtarı ayar dosyasında değil, ortam değişkeninde / gizli bilgi deposunda tutulur.
 foundry.ApiKey ??= Environment.GetEnvironmentVariable("ANTHROPIC_FOUNDRY_API_KEY");
 
@@ -71,14 +86,18 @@ builder.Services.AddSingleton(builder.Configuration.GetSection("CodeMap").Get<Co
 builder.Services.AddSingleton<CodeMapService>();
 builder.Services.AddSingleton<EvidenceBuilder>();
 builder.Services.AddSingleton<SourceTracker>();
+builder.Services.AddHostedService<CatalogFreshnessSweeper>();
 // Katalog anahtarı ayar dosyasında değil; user-secrets ("Catalog:Key") veya ortam değişkeninden gelir.
 builder.Services.AddSingleton(builder.Configuration.GetSection("Catalog").Get<CatalogOptions>() ?? new CatalogOptions());
 builder.Services.AddSingleton<CatalogService>();
+// Soru metni üst sınırı (karakter). Ekran sayaç gösterir; sunucu daha uzun soruyu model çağırmadan reddeder.
+var maxQuestionChars = Math.Max(100, builder.Configuration.GetValue("MaxQuestionChars", 2000));
+var scopeDefinitions = builder.Configuration.GetSection("Scopes").Get<List<ScopeDefinition>>() ?? [];
+var topicDefinitions = builder.Configuration.GetSection("Topics").Get<List<TopicDefinition>>() ?? [];
 builder.Services.AddSingleton(sp => new ScopeService(
-    sp.GetRequiredService<CodeMapService>(),
-    builder.Configuration.GetSection("Scopes").Get<List<ScopeDefinition>>() ?? [],
-    builder.Configuration.GetSection("Topics").Get<List<TopicDefinition>>() ?? [],
-    sp.GetRequiredService<ILogger<ScopeService>>()));
+    sp.GetRequiredService<CodeMapService>(), scopeDefinitions, topicDefinitions, sp.GetRequiredService<ILogger<ScopeService>>()));
+builder.Services.AddSingleton(new ScopeGuard(scopeDefinitions,
+    builder.Configuration.GetSection("ScopeGroups").Get<List<ScopeAliasGroup>>() ?? [], topicDefinitions));
 builder.Services.AddSingleton<AnthropicClient>(_ =>
 {
     IAnthropicFoundryCredentials credentials = string.IsNullOrWhiteSpace(foundry.ApiKey)
@@ -139,15 +158,17 @@ app.MapPost("/api/sync-now", (RepoSyncOptions opts, RepoSyncService sync) =>
 // Ekrandaki ihale tipi, konu ve cevap modu listeleri.
 app.MapGet("/api/scopes", (ScopeService scopes) => new
 {
-    scopes = scopes.Scopes.Select(s => new { s.Id, s.Label }),
-    topics = scopes.Topics.Select(t => new { t.Id, t.Label, concept = t.IsConcept }),
+    scopes = scopes.Scopes.Select(s => new { s.Id, s.Label, s.Family }),
+    topics = scopes.Topics.Select(t => new { t.Id, t.Label, concept = t.IsConcept, t.Families }),
+    maxTopics = ScopeService.MaxTopics,
+    maxQuestionChars,
     modes = answerModes.Select(m => new { m.Id, m.Label, m.Description, m.Verifies, isDefault = m == defaultMode }),
 });
 
 // Model çağırmadan kapsamın ne içerdiğini görmek için (kontrol amaçlı).
 app.MapGet("/api/scope-preview", (string? scope, string? topic, ScopeService scopes) =>
 {
-    var s = scopes.Build(scope, topic);
+    var s = scopes.Build(scope, SplitIds(topic));
     return Results.Text($"{s.ContextText}\nKapsamdaki dosya sayısı: {s.Files.Count}\n\n" +
                         string.Join("\n", s.Files.OrderBy(f => f).Take(300)));
 });
@@ -155,10 +176,25 @@ app.MapGet("/api/scope-preview", (string? scope, string? topic, ScopeService sco
 // Model çağırmadan, verilen bir taslaktan kanıt paketinin nasıl oluşacağını görmek için (kontrol amaçlı).
 // Model çağırmadan 1. aşamanın başlangıç paketini görmek için (kontrol amaçlı).
 app.MapGet("/api/starter-preview", (string? scope, string? topic, EvidenceBuilder evidence, ScopeService scopes) =>
-    Results.Text(evidence.BuildStarterPack(scopes.Build(scope, topic)) ?? "Konu seçilmediği için başlangıç paketi yok."));
+    Results.Text(evidence.BuildStarterPack(scopes.Build(scope, SplitIds(topic))) ?? "Konu seçilmediği için başlangıç paketi yok."));
 
 app.MapPost("/api/evidence-preview", (EvidencePreviewRequest req, EvidenceBuilder evidence, ScopeService scopes) =>
-    Results.Text(evidence.Build(req.Draft, scopes.Build(req.ScopeId, req.TopicId))));
+    Results.Text(evidence.Build(req.Draft, scopes.Build(req.ScopeId, TopicIdsOf(req.TopicId, req.TopicIds)))));
+
+// Soru yazılırken: soru evet/hayır türünde mi (Otomatik seçiliyken kısa cevap verilecek mi; kurallarla, model kullanılmaz).
+app.MapPost("/api/question/shape", (AskRequest req) => Results.Json(new { shortAnswer = QuestionShape.IsClosed(req.Question ?? "") }));
+
+// Soru yazılırken: sorudaki ifadelere göre önerilen konular (model kullanılmaz).
+app.MapPost("/api/topics/suggest", (AskRequest req, ScopeService scopes, ScopeGuard guard) =>
+    Results.Json(guard.SuggestTopics(req.Question ?? "", scopes.FindScope(req.ScopeId)).Select(t => new { t.Id, t.Label })));
+
+// Model çağrılmadan önce: soru seçili ihale tipi ve konularla uyuşuyor mu? (model kullanılmaz)
+app.MapPost("/api/ask/check", (AskRequest req, ScopeService scopes, ScopeGuard guard) =>
+{
+    var mismatch = CheckSelection(req, scopes, guard);
+    // shortAnswer: soru evet/hayır türünde; model kısa ve net cevap verecek (kurallarla tespit).
+    return Results.Json(new { ok = mismatch == null, mismatch, shortAnswer = QuestionShape.IsClosed(req.Question ?? "") });
+});
 
 // ---------------- Kural kataloğu ----------------
 
@@ -171,11 +207,13 @@ app.MapGet("/api/catalog", async (string? scope, string? topic, CatalogService c
     if (!catalog.IsConfigured) return Results.Json(new { error = "Katalog yapılandırılmadı." }, statusCode: 503);
     try
     {
-        var entries = await catalog.ListAsync(string.IsNullOrEmpty(scope) ? null : scope, topic, ct);
+        var topicIds = SplitIds(topic);
+        var entries = (await catalog.ListAsync(string.IsNullOrEmpty(scope) ? null : scope, null, ct))
+            .Where(e => topicIds.Length == 0 || e.AllTopicIds.Any(topicIds.Contains));
         return Results.Json(entries.Select(e =>
         {
             var f = tracker.Check(e);
-            return new { e.Id, e.ScopeId, e.TopicId, e.Question, e.ApprovedBy, e.ApprovedAt, e.IsVerified, e.Mode, f.UpToDate, f.Changes };
+            return new { e.Id, e.ScopeId, e.TopicId, topicIds = e.AllTopicIds, version = e.CurrentVersion, codeChangedAt = f.ChangedAt, e.Question, e.ApprovedBy, e.ApprovedAt, e.IsVerified, e.Mode, f.UpToDate, f.Changes };
         }));
     }
     catch (Exception ex) when (ex is CosmosException or InvalidOperationException or Azure.Identity.AuthenticationFailedException)
@@ -216,12 +254,72 @@ app.MapGet("/api/catalog/{scopeId}/{id}", async (string scopeId, string id, Cata
         var entry = await catalog.GetAsync(scopeId, id, ct);
         if (entry == null) return Results.NotFound();
         var f = tracker.Check(entry);
-        return Results.Json(new { entry, f.UpToDate, f.Changes });
+        return Results.Json(new { entry, f.UpToDate, f.Changes, codeChangedAt = f.ChangedAt });
     }
     catch (Exception ex) when (ex is CosmosException or InvalidOperationException or Azure.Identity.AuthenticationFailedException)
     {
         logger.LogError(ex, "Katalog kaydı okunamadı");
         return Results.Json(new { error = "Kataloğa erişilemedi. Ayrıntılar sunucu loglarında." }, statusCode: 502);
+    }
+});
+
+// Onaylı kural silme (kurallar sayfası, onay penceresinden sonra). Giriş açıksa giriş yapmış herkes silebilir;
+// kimin neyi sildiği loga yazılır. Geri alınamaz.
+// - Soru: tüm sürümleriyle birlikte silinir.
+app.MapDelete("/api/catalog/{scopeId}/{id}", async (string scopeId, string id, CatalogService catalog, HttpContext http,
+    ILogger<Program> logger, CancellationToken ct) =>
+{
+    if (!catalog.IsConfigured) return Results.Json(new { error = "Katalog yapılandırılmadı." }, statusCode: 503);
+    try
+    {
+        var user = authSettings.Enabled ? AuthSetup.DisplayName(http.User) : "(giriş kapalı)";
+        var deleted = await catalog.DeleteQuestionAsync(scopeId, id, user, ct);
+        if (deleted == null) return Results.NotFound(new { error = "Kural bulunamadı (silinmiş olabilir)." });
+        logger.LogWarning("Onaylı kural silindi: {Scope}/{Id}, {Count} sürüm | Silen: {User}", scopeId, id, deleted, user);
+        return Results.Json(new { deleted });
+    }
+    catch (Exception ex) when (ex is CosmosException or InvalidOperationException or Azure.Identity.AuthenticationFailedException)
+    {
+        logger.LogError(ex, "Kural silinemedi");
+        return Results.Json(new { error = "Kural silinemedi. Ayrıntılar sunucu loglarında." }, statusCode: 502);
+    }
+});
+
+// - Önceki bir sürüm: yalnızca o sürüm silinir; güncel sürüm ve diğerleri kalır.
+app.MapDelete("/api/catalog/{scopeId}/{id}/versions/{version:int}", async (string scopeId, string id, int version,
+    CatalogService catalog, HttpContext http, ILogger<Program> logger, CancellationToken ct) =>
+{
+    if (!catalog.IsConfigured) return Results.Json(new { error = "Katalog yapılandırılmadı." }, statusCode: 503);
+    try
+    {
+        var user = authSettings.Enabled ? AuthSetup.DisplayName(http.User) : "(giriş kapalı)";
+        if (!await catalog.DeleteVersionAsync(scopeId, id, version, user, ct))
+            return Results.NotFound(new { error = "Sürüm bulunamadı (silinmiş olabilir). Güncel sürüm yalnızca soruyla birlikte silinebilir." });
+        logger.LogWarning("Onaylı kural sürümü silindi: {Scope}/{Id} sürüm {Version} | Silen: {User}", scopeId, id, version, user);
+        return Results.Json(new { deleted = 1 });
+    }
+    catch (Exception ex) when (ex is CosmosException or InvalidOperationException or Azure.Identity.AuthenticationFailedException)
+    {
+        logger.LogError(ex, "Kural sürümü silinemedi");
+        return Results.Json(new { error = "Sürüm silinemedi. Ayrıntılar sunucu loglarında." }, statusCode: 502);
+    }
+});
+
+// Denetim kayıtları (silmeler): kim, ne zaman, ne silindi. Silinen içeriğin tam kopyası için full=true.
+app.MapGet("/api/audit", async (string? scope, int? limit, bool? full, CatalogService catalog, ILogger<Program> logger, CancellationToken ct) =>
+{
+    if (!catalog.IsConfigured) return Results.Json(new { error = "Katalog yapılandırılmadı." }, statusCode: 503);
+    try
+    {
+        var records = await catalog.ListAuditAsync(scope, limit ?? 50, ct);
+        return full == true
+            ? Results.Json(records)
+            : Results.Json(records.Select(r => new { r.Id, r.ScopeId, r.Action, r.At, r.User, r.EntryId, r.Version, r.Question, r.Detail }));
+    }
+    catch (Exception ex) when (ex is CosmosException or InvalidOperationException or Azure.Identity.AuthenticationFailedException)
+    {
+        logger.LogError(ex, "Denetim kayıtları okunamadı");
+        return Results.Json(new { error = "Denetim kayıtlarına erişilemedi. Ayrıntılar sunucu loglarında." }, statusCode: 502);
     }
 });
 
@@ -241,7 +339,8 @@ app.MapPost("/api/catalog", async (SaveCatalogRequest req, CatalogService catalo
     var entry = new CatalogEntry
     {
         ScopeId = string.IsNullOrEmpty(req.ScopeId) ? CatalogService.NoScope : req.ScopeId,
-        TopicId = string.IsNullOrEmpty(req.TopicId) ? null : req.TopicId,
+        TopicId = TopicIdsOf(req.TopicId, req.TopicIds).FirstOrDefault(),
+        TopicIds = TopicIdsOf(req.TopicId, req.TopicIds) is { Length: > 1 } many ? many.ToList() : null,
         Question = req.Question.Trim(),
         Answer = req.Answer,
         Note = string.IsNullOrWhiteSpace(req.Note) ? null : req.Note.Trim(),
@@ -256,9 +355,11 @@ app.MapPost("/api/catalog", async (SaveCatalogRequest req, CatalogService catalo
 
     try
     {
-        var saved = await catalog.SaveAsync(entry, ct);
-        logger.LogInformation("Kataloğa kaydedildi: {Id} ({Scope}/{Topic}), {Sources} dayanak", saved.Id, saved.ScopeId, saved.TopicId, saved.Sources.Count);
-        return Results.Json(new { saved.Id, saved.ScopeId, sources = saved.Sources.Count });
+        // Aynı soru daha önce onaylandıysa yeni sürüm olarak kaydedilir; önceki cevap geçmişte kalır.
+        var saved = await catalog.SaveVersionAsync(entry, ct);
+        logger.LogInformation("Kataloğa kaydedildi: {Id} sürüm {Version} ({Scope}/{Topic}), {Sources} dayanak",
+            saved.Id, saved.CurrentVersion, saved.ScopeId, saved.TopicId, saved.Sources.Count);
+        return Results.Json(new { saved.Id, saved.ScopeId, version = saved.CurrentVersion, sources = saved.Sources.Count });
     }
     catch (Exception ex) when (ex is CosmosException or InvalidOperationException or Azure.Identity.AuthenticationFailedException)
     {
@@ -322,7 +423,7 @@ app.MapPost("/api/catalog/match", async (CatalogMatchRequest req, CatalogService
     {
         var scopeId = string.IsNullOrEmpty(req.ScopeId) ? CatalogService.NoScope : req.ScopeId;
         var entries = (await catalog.ListAsync(scopeId, null, ct))
-            .Where(e => string.IsNullOrEmpty(req.TopicId) || e.TopicId == null || e.TopicId == req.TopicId)
+            .Where(e => e.MatchesTopics(TopicIdsOf(req.TopicId, req.TopicIds)))
             .ToList();
 
         object Summary(CatalogEntry e, double score, CatalogFreshness f) => new
@@ -369,7 +470,7 @@ app.MapPost("/api/catalog/sources-preview", (SourcesPreviewRequest req, SourceTr
 // Soru-cevap. İnceleme tarayıcı bağlantısından bağımsız arka planda çalışır (AskJobStore); ilerleme adımları ve
 // cevap Server-Sent Events (SSE) ile akıtılır. Bağlantı koparsa tarayıcı GET /api/ask/{id}/stream ile kaldığı
 // yerden devam eder; sayfa yenilenirse aynı adresle tüm olaylar baştan gelir.
-app.MapPost("/api/ask", async (AskRequest request, AnalystAgent agent, ScopeService scopes, AskJobStore jobs,
+app.MapPost("/api/ask", async (AskRequest request, AnalystAgent agent, ScopeService scopes, ScopeGuard guard, AskJobStore jobs,
     HttpContext http, ILogger<Program> logger) =>
 {
     if (string.IsNullOrWhiteSpace(request.Question))
@@ -378,17 +479,33 @@ app.MapPost("/api/ask", async (AskRequest request, AnalystAgent agent, ScopeServ
         return;
     }
 
+    if (request.Question.Trim().Length > maxQuestionChars)
+    {
+        http.Response.StatusCode = StatusCodes.Status400BadRequest;
+        await http.Response.WriteAsJsonAsync(new { error = $"Soru en fazla {maxQuestionChars:N0} karakter olabilir. Soruyu kısaltın veya ayrı sorulara bölün." });
+        return;
+    }
+
+    // Soru seçimle uyuşmuyorsa model çağrılmaz (ekran bunu önceden /api/ask/check ile de sorar).
+    if (CheckSelection(request, scopes, guard) is { } mismatch)
+    {
+        http.Response.StatusCode = StatusCodes.Status409Conflict;
+        await http.Response.WriteAsJsonAsync(new { error = mismatch.Message, mismatch });
+        return;
+    }
+
     var job = jobs.Create();
     var question = request.Question.Trim();
     var mode = ResolveMode(request.Mode, request.FastMode);
-    var scope = scopes.Build(request.ScopeId, request.TopicId);
+    var scope = scopes.Build(request.ScopeId, TopicIdsOf(request.TopicId, request.TopicIds));
     logger.LogInformation("İnceleme başladı {Id} | Mod: {Mode}", job.Id, mode.Id);
 
     _ = Task.Run(async () =>
     {
         try
         {
-            await agent.RunAsync(question, scope, mode, e => { job.Add(e); return Task.CompletedTask; }, job.Cancellation.Token);
+            await agent.RunAsync(question, scope, mode, e => { job.Add(e); return Task.CompletedTask; }, job.Cancellation.Token,
+                request.AnswerLength);
         }
         catch (OperationCanceledException) when (job.Cancellation.IsCancellationRequested)
         {
@@ -397,7 +514,10 @@ app.MapPost("/api/ask", async (AskRequest request, AnalystAgent agent, ScopeServ
         catch (Exception ex)
         {
             logger.LogError(ex, "Soru yanıtlanırken hata oluştu ({Id})", job.Id);
-            job.Add(new AgentEvent("error", "Soru yanıtlanırken bir hata oluştu. Ayrıntılar sunucu loglarında."));
+            // Model servisine erişilemediyse / süre aşıldıysa ekran buna özel uyarı ve "Tekrar dene" gösterir.
+            job.Add(ServiceErrors.Classify(ex) is { } kind
+                ? new AgentEvent("service-error", kind)
+                : new AgentEvent("error", "Soru yanıtlanırken bir hata oluştu. Ayrıntılar sunucu loglarında."));
         }
         finally
         {
@@ -430,9 +550,11 @@ app.MapDocumentEndpoints(authSettings);
 app.Run();
 
 // FastMode eski ekranlarla uyumluluk için duruyor; yeni ekran Mode ("fast" / "balanced" / "deep") gönderir.
-public sealed record AskRequest(string Question, string? ScopeId = null, string? TopicId = null, bool FastMode = false, string? Mode = null);
-public sealed record EvidencePreviewRequest(string Draft, string? ScopeId = null, string? TopicId = null);
+// TopicIds: ekranda birden çok konu seçilebilir. TopicId tek konulu eski istekler için duruyor.
+public sealed record AskRequest(string Question, string? ScopeId = null, string? TopicId = null, bool FastMode = false, string? Mode = null,
+    string[]? TopicIds = null, string? AnswerLength = null);
+public sealed record EvidencePreviewRequest(string Draft, string? ScopeId = null, string? TopicId = null, string[]? TopicIds = null);
 public sealed record SaveCatalogRequest(string Question, string Answer, string? ApprovedBy, string? ScopeId = null, string? TopicId = null,
-    string? Note = null, string? Mode = null, bool? Verified = null, string? OriginalAnswer = null);
+    string? Note = null, string? Mode = null, bool? Verified = null, string? OriginalAnswer = null, string[]? TopicIds = null);
 public sealed record SourcesPreviewRequest(string Answer, string? ScopeId = null);
-public sealed record CatalogMatchRequest(string Question, string? ScopeId = null, string? TopicId = null);
+public sealed record CatalogMatchRequest(string Question, string? ScopeId = null, string? TopicId = null, string[]? TopicIds = null);

@@ -15,7 +15,15 @@ public sealed record EntryTarget(string Target, string Label);
 public sealed class AnalysisScope
 {
     public ScopeDefinition? Scope { get; init; }
-    public TopicDefinition? Topic { get; init; }
+
+    /// <summary>Seçilen konular (ekranda birden çok konu seçilebilir).</summary>
+    public IReadOnlyList<TopicDefinition> Topics { get; init; } = [];
+
+    /// <summary>Tek konu seçildiyse o konu; hiç ya da birden çok konu seçildiyse null.</summary>
+    public TopicDefinition? Topic => Topics.Count == 1 ? Topics[0] : null;
+
+    /// <summary>Her konunun kendi giriş noktaları (birden çok konuda başlangıç paketi konu konu hazırlanır).</summary>
+    public IReadOnlyDictionary<string, List<EntryTarget>> EntryTargetsByTopic { get; init; } = new Dictionary<string, List<EntryTarget>>();
 
     /// <summary>"repo|dosya/yolu" biçiminde kapsamdaki dosyalar. Aramalar önce bu dosyalarda yapılır.</summary>
     public HashSet<string> Files { get; init; } = new(StringComparer.Ordinal);
@@ -31,6 +39,21 @@ public sealed class AnalysisScope
 
     /// <summary>Modele verilecek kısa bağlam metni.</summary>
     public string ContextText { get; init; } = "";
+
+    /// <summary>Önbellek / kayıt anahtarı için konu kimlikleri ("a+b").</summary>
+    public string TopicKey => Topics.Count == 0 ? "genel" : string.Join("+", Topics.Select(t => t.Id));
+
+    /// <summary>Aynı dosya kapsamıyla yalnızca bir konuya bakan görünüm (başlangıç paketini konu konu hazırlamak için).</summary>
+    public AnalysisScope ForTopic(TopicDefinition topic) => new()
+    {
+        Scope = Scope,
+        Topics = [topic],
+        Files = Files,
+        CoreTypes = CoreTypes,
+        EntryTargets = EntryTargetsByTopic.TryGetValue(topic.Id, out var e) ? e : [],
+        EntryTargetsByTopic = EntryTargetsByTopic,
+        ContextText = ContextText,
+    };
 }
 
 /// <summary>
@@ -45,41 +68,58 @@ public sealed class ScopeService(
     private const int MaxMethods = 4000;
     private const int MaxEntryTargets = 15;
     private const string DefaultEntryMethodPattern = "^(Run|Execute|Process|Handle)$";
+    /// <summary>Bir soruda en fazla bu kadar konu seçilebilir; daha fazlası kapsamı anlamsız genişletir.</summary>
+    public const int MaxTopics = 3;
 
     private readonly ConcurrentDictionary<string, (DateTime Version, AnalysisScope Scope)> _cache = new();
 
     public IReadOnlyList<ScopeDefinition> Scopes => scopes;
     public IReadOnlyList<TopicDefinition> Topics => topics;
 
-    public AnalysisScope Build(string? scopeId, string? topicId)
+    public AnalysisScope Build(string? scopeId, string? topicId) =>
+        Build(scopeId, string.IsNullOrEmpty(topicId) ? null : [topicId]);
+
+    /// <summary>Seçili ihale tipinin ailesine uyan, bilinen konular (ayar sırasıyla, en fazla <see cref="MaxTopics"/>).</summary>
+    public List<TopicDefinition> ResolveTopics(ScopeDefinition? scope, IEnumerable<string>? topicIds)
     {
-        var scope = scopes.FirstOrDefault(s => s.Id == scopeId);
-        var topic = topics.FirstOrDefault(t => t.Id == topicId);
-        if (scope == null && topic == null) return new AnalysisScope();
+        var ids = (topicIds ?? []).Where(id => !string.IsNullOrWhiteSpace(id)).ToHashSet(StringComparer.Ordinal);
+        return topics.Where(t => ids.Contains(t.Id) && t.AppliesTo(scope)).Take(MaxTopics).ToList();
+    }
+
+    public ScopeDefinition? FindScope(string? scopeId) => scopes.FirstOrDefault(s => s.Id == scopeId);
+
+    public AnalysisScope Build(string? scopeId, IEnumerable<string>? topicIds)
+    {
+        var scope = FindScope(scopeId);
+        var selected = ResolveTopics(scope, topicIds);
+        if (scope == null && selected.Count == 0) return new AnalysisScope();
 
         var current = codeMap.Current;
         if (current == null)
         {
             // Harita yoksa yalnızca metin bağlamı verilir.
-            return new AnalysisScope { Scope = scope, Topic = topic, ContextText = BuildContext(scope, topic, [], [], 0) };
+            return new AnalysisScope { Scope = scope, Topics = selected, ContextText = BuildContext(scope, selected, [], new(), 0) };
         }
 
         var (map, _, version) = current.Value;
-        var key = $"{scope?.Id}|{topic?.Id}";
+        var key = $"{scope?.Id}|{string.Join("+", selected.Select(t => t.Id))}";
         if (_cache.TryGetValue(key, out var cached) && cached.Version == version) return cached.Scope;
 
-        var result = Compute(map, scope, topic);
+        var result = Compute(map, scope, selected);
         _cache[key] = (version, result);
         logger.LogInformation("Kapsam hesaplandı ({Key}): {Files} dosya, {Types} çekirdek sınıf, {Entries} giriş noktası",
             key, result.Files.Count, result.CoreTypes.Count, result.EntryTargets.Count);
         return result;
     }
 
-    private AnalysisScope Compute(CodeMap map, ScopeDefinition? scope, TopicDefinition? topic)
+    private AnalysisScope Compute(CodeMap map, ScopeDefinition? scope, List<TopicDefinition> selected)
     {
         var files = new HashSet<string>(StringComparer.Ordinal);
         var methodsById = map.Methods.ToDictionary(m => m.Id);
         var typeRegex = scope != null ? new Regex(scope.TypePattern) : null;
+        // Konu giriş noktaları (controller metotları) için sınıf kalıbı; ör. Gelişmiş RFQ'da yalnızca AdvancedRfq*.
+        var endpointTypeRegex = scope != null && !string.IsNullOrWhiteSpace(scope.EndpointTypePattern)
+            ? new Regex(scope.EndpointTypePattern) : typeRegex;
         var coreTypes = new List<TypeNode>();
         Func<MethodNode, bool> excluded = _ => false;
 
@@ -90,7 +130,10 @@ public sealed class ScopeService(
 
             // Diğer ihale tiplerine ait sınıflar (ör. Grup Toplamlı seçiliyken DutchAuction*). Ortak adres
             // yardımcıları tüm tiplere bağlandığı için çağrı zinciri bunlara da uzanır; kapsamdan çıkarılırlar.
-            var otherTypeRegexes = scopes.Where(s => s.Id != scope!.Id && !string.IsNullOrWhiteSpace(s.TypePattern))
+            // Yalnızca aynı ailedeki tipler çıkarılır (ör. Hızlı RFQ seçiliyken AdvancedRfq*); ihaleden RFQ'ya dönüşüm
+            // gibi aileler arası akışlar kapsamda kalır.
+            var otherTypeRegexes = scopes.Where(s => s.Id != scope!.Id && !string.IsNullOrWhiteSpace(s.TypePattern)
+                                                     && string.Equals(s.Family, scope.Family, StringComparison.OrdinalIgnoreCase))
                 .Select(s => new Regex(s.TypePattern)).ToList();
 
             // Taban sınıflar ve arayüzler (ör. AggregatedAuctionBidService → AuctionBidBaseService)
@@ -127,10 +170,11 @@ public sealed class ScopeService(
             }
         }
 
-        // ---------------- Konu ----------------
-        var entryTargets = new List<EntryTarget>();
-        if (topic != null)
+        // ---------------- Konular ----------------
+        var byTopic = new Dictionary<string, List<EntryTarget>>();
+        foreach (var topic in selected)
         {
+            var entryTargets = new List<EntryTarget>();
             var keyword = scope?.Keyword;
 
             // a) Odak klasörü: bu klasördeki dosyalar aramada önceliklidir (ör. Promena.Schedule, ProSource.API).
@@ -151,7 +195,7 @@ public sealed class ScopeService(
                 entryTargets.AddRange(map.Endpoints
                     .Where(e => methodsById.TryGetValue(e.MethodId, out var m)
                                 && actionRegex.IsMatch(m.Name)
-                                && (typeRegex == null || typeRegex.IsMatch(m.Type))
+                                && (endpointTypeRegex == null || endpointTypeRegex.IsMatch(m.Type))
                                 && e.Route.StartsWith("/api/", StringComparison.OrdinalIgnoreCase)
                                 && (focusRegex == null || topic.EntryTypePattern != null || focusRegex.IsMatch($"{m.Repo}/{m.File}")))
                     .Select(e => new EntryTarget(e.Route, $"{e.HttpMethod} {e.Route}")));
@@ -184,18 +228,19 @@ public sealed class ScopeService(
                     .Select(e => new EntryTarget(e.Route, $"{e.HttpMethod} {e.Route}")));
             }
 
-            entryTargets = entryTargets.DistinctBy(e => e.Target).Take(MaxEntryTargets).ToList();
+            byTopic[topic.Id] = entryTargets.DistinctBy(e => e.Target).Take(MaxEntryTargets).ToList();
         }
 
         var coreTypeNames = coreTypes.Select(t => t.Name).Distinct().OrderBy(n => n).ToList();
         return new AnalysisScope
         {
             Scope = scope,
-            Topic = topic,
+            Topics = selected,
             Files = files,
             CoreTypes = coreTypeNames,
-            EntryTargets = entryTargets,
-            ContextText = BuildContext(scope, topic, coreTypeNames, entryTargets, files.Count),
+            EntryTargets = byTopic.Values.SelectMany(e => e).DistinctBy(e => e.Target).ToList(),
+            EntryTargetsByTopic = byTopic,
+            ContextText = BuildContext(scope, selected, coreTypeNames, byTopic, files.Count),
         };
     }
 
@@ -230,8 +275,8 @@ public sealed class ScopeService(
         return lastDot >= 0 ? t[(lastDot + 1)..] : t;
     }
 
-    private static string BuildContext(ScopeDefinition? scope, TopicDefinition? topic,
-        List<string> coreTypes, List<EntryTarget> entryTargets, int fileCount)
+    private static string BuildContext(ScopeDefinition? scope, List<TopicDefinition> selected,
+        List<string> coreTypes, Dictionary<string, List<EntryTarget>> byTopic, int fileCount)
     {
         var sb = new StringBuilder("## Analistin seçtiği kapsam\n");
         if (scope != null)
@@ -241,8 +286,12 @@ public sealed class ScopeService(
                 sb.AppendLine($"- Bu tipe ait çekirdek sınıflar ({coreTypes.Count}): {string.Join(", ", coreTypes.Take(40))}{(coreTypes.Count > 40 ? ", …" : "")}");
             sb.AppendLine("- Soru başka bir ihale tipini açıkça sormuyorsa yalnızca bu tipi anlat; diğer tiplere ait sınıfları inceleme.");
         }
-        if (topic != null)
+        if (selected.Count > 1)
+            sb.AppendLine($"- Seçilen konular ({selected.Count}): {string.Join(", ", selected.Select(t => "**" + t.Label + "**"))}. " +
+                          "Cevabı bu konularla sınırla; soru bu konuların dışına çıkıyorsa bunu belirt.");
+        foreach (var topic in selected)
         {
+            var entryTargets = byTopic.TryGetValue(topic.Id, out var et) ? et : [];
             sb.AppendLine($"- Konu: **{topic.Label}**.");
             if (topic.IsConcept)
                 sb.AppendLine("- Bu bir kavram konusudur: tek bir akış değil, kavramın geçtiği her yer (tanımlama ekranı, kayıt, " +
