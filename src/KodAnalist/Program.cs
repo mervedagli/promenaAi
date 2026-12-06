@@ -623,8 +623,6 @@ app.MapGet("/api/admin/users", (QuotaService quota, QuotaOptions quotaOptions, H
                 name = u.User.Name,
                 firstSeenAt = u.User.FirstSeenAt,
                 lastSeenAt = u.User.LastSeenAt,
-                // Henüz hiç giriş yapmamış (yönetici önceden hak tanımlamış) kullanıcı
-                neverSignedIn = u.User.LastSeenAt == u.User.FirstSeenAt && u.User.Months.Count == 0 && u.User.LimitChangedAt != null,
                 limit = u.Status.Limit,
                 limitSource = u.Status.LimitSource,
                 ownLimit = u.User.MonthlyLimit,
@@ -656,8 +654,8 @@ app.MapPut("/api/admin/users/limit", (AdminUserLimitRequest req, QuotaService qu
         if (invalid.Count > 0) return Results.BadRequest(new { error = $"Geçersiz e-posta: {string.Join(", ", invalid.Take(3))}" });
         if (req.MonthlyTokens is < 0 or > MaxMonthlyTokens)
             return Results.BadRequest(new { error = $"Hak 0 ile {MaxMonthlyTokens:N0} token arasında olmalı." });
-        await quota.SetUserLimitsAsync(emails, req.MonthlyTokens, AdminName(http), http.RequestAborted);
-        return Results.Json(new { updated = emails.Count });
+        var updated = await quota.SetUserLimitsAsync(emails, req.MonthlyTokens, AdminName(http), http.RequestAborted);
+        return Results.Json(new { updated });
     }));
 
 app.MapDocumentEndpoints(authSettings);

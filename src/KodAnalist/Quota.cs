@@ -200,12 +200,14 @@ public sealed class QuotaService(QuotaOptions options, CatalogOptions cosmos, IL
     }
 
     /// <summary>
-    /// Kullanıcılara kişiye özel hak verir (<paramref name="tokens"/> null ise kişiye özel hak kaldırılır, varsayılan
-    /// geçerli olur). Henüz giriş yapmamış bir e-posta için kayıt önceden oluşturulur.
+    /// Kayıtlı kullanıcılara kişiye özel hak verir (<paramref name="tokens"/> null ise kişiye özel hak kaldırılır,
+    /// varsayılan geçerli olur). Kullanıcılar yalnızca girişte kaydedilir; kaydı olmayan e-posta atlanır.
+    /// Dönüş: güncellenen kullanıcı sayısı.
     /// </summary>
-    public async Task SetUserLimitsAsync(IEnumerable<string> emails, long? tokens, string changedBy, CancellationToken ct)
+    public async Task<int> SetUserLimitsAsync(IEnumerable<string> emails, long? tokens, string changedBy, CancellationToken ct)
     {
         var users = await GetUsersAsync(ct);
+        var updated = 0;
         foreach (var email in emails.Select(e => e.Trim()).Where(e => e.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             var id = Key(email);
@@ -213,18 +215,17 @@ public sealed class QuotaService(QuotaOptions options, CatalogOptions cosmos, IL
             {
                 var now = DateTimeOffset.UtcNow;
                 var user = await ReadAsync(users, id, ct);
-                if (user == null && tokens == null) break;   // kayıt yok, kaldırılacak özel hak da yok
-                user ??= new UserRecord { Id = id, Email = email, FirstSeenAt = now, LastSeenAt = now };
+                if (user == null) break;   // giriş yapmamış (kayıtlı olmayan) kullanıcı
                 user.MonthlyLimit = tokens;
                 user.LimitChangedBy = changedBy;
                 user.LimitChangedAt = now;
                 try
                 {
-                    if (user.ETag == null) await users.CreateItemAsync(user, new PartitionKey(id), cancellationToken: ct);
-                    else await users.ReplaceItemAsync(user, id, new PartitionKey(id), new ItemRequestOptions { IfMatchEtag = user.ETag }, ct);
+                    await users.ReplaceItemAsync(user, id, new PartitionKey(id), new ItemRequestOptions { IfMatchEtag = user.ETag }, ct);
+                    updated++;
                     break;
                 }
-                catch (CosmosException ex) when (attempt < 5 && ex.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.PreconditionFailed)
+                catch (CosmosException ex) when (attempt < 5 && ex.StatusCode is HttpStatusCode.PreconditionFailed)
                 {
                     // Bu sırada kullanıcı soru sordu (kullanım yazıldı): güncel kaydı okuyup yeniden dene.
                 }
@@ -232,6 +233,7 @@ public sealed class QuotaService(QuotaOptions options, CatalogOptions cosmos, IL
         }
         logger.LogInformation("Kişiye özel hak {Tokens} yapıldı: {Emails} ({By})", tokens?.ToString() ?? "varsayılan",
             string.Join(", ", emails), changedBy);
+        return updated;
     }
 
     /// <summary>Bir incelemenin harcadığı token'ı kullanıcının bu ayına ekler.</summary>

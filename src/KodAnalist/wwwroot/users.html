@@ -94,7 +94,6 @@
     dialog .db { padding: 12px 22px; display: flex; flex-direction: column; gap: 12px; }
     dialog label.opt { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
     dialog label.opt input[type=radio] { margin-top: 4px; accent-color: var(--accent); width: 16px; height: 16px; }
-    dialog .email { height: 44px; padding: 0 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--field); width: 100%; }
     dialog .df { display: flex; justify-content: flex-end; gap: 10px; padding: 12px 22px 20px; flex-wrap: wrap; align-items: center; }
     dialog .df .status { margin-right: auto; }
     #ownBox.dim { opacity: .55; }
@@ -179,9 +178,6 @@
       <p class="lead" id="usersLead"></p>
       <div class="toolbar">
         <input id="search" class="search" type="search" placeholder="Ad veya e-postada ara…" autocomplete="off" aria-label="Kullanıcı ara">
-        <button type="button" class="btn outline" id="addBtn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-          Kullanıcı ekle</button>
       </div>
       <div class="bulk" id="bulk" hidden>
         <span><strong id="selCount">0</strong> kullanıcı seçildi</span>
@@ -202,12 +198,11 @@
     </section>
   </div>
 
-  <!-- Hak düzenleme: tek kullanıcı, seçili kullanıcılar veya yeni kullanıcı -->
+  <!-- Hak düzenleme: tek kullanıcı veya seçili kullanıcılar -->
   <dialog id="dlg" aria-labelledby="dlgTitle">
     <form method="dialog" id="dlgForm">
       <div class="dh"><h3 id="dlgTitle"></h3><p class="sub" id="dlgSub"></p></div>
       <div class="db">
-        <input id="dlgEmail" class="email" type="email" placeholder="ornek@promena.net" autocomplete="off" aria-label="E-posta" hidden>
         <label class="opt"><input type="radio" name="mode" value="default" id="dlgDefault">
           <span><strong>Varsayılanı kullan</strong><br><small class="status" id="dlgDefaultInfo"></small></span></label>
         <label class="opt"><input type="radio" name="mode" value="own" id="dlgOwn" checked>
@@ -304,8 +299,7 @@
     notice(data.enforced ? "" : "Kota şu an <strong>kapalı</strong> (Quota:Enabled = false): haklar kaydedilir ama uygulanmaz.");
     def.set(data.defaultLimit);
     $("defMeta").textContent = data.defaultChangedBy
-      ? `Son değişiklik: ${data.defaultChangedBy}, ${fmtDate(data.defaultChangedAt)}.`
-      : `Ayar dosyasındaki değer kullanılıyor (Quota:MonthlyTokens = ${nf(data.configDefault)}).`;
+      ? `Son değişiklik: ${data.defaultChangedBy}, ${fmtDate(data.defaultChangedAt)}.` : "";
     for (const e of [...selected]) if (!data.users.some((u) => u.email === e)) selected.delete(e);
     render();
   }
@@ -320,7 +314,7 @@
       `<div class="stat"><div class="v">${short(used)}</div><div class="k">Bu ay harcanan token · ≈ $${(used / 1e6 * USD_PER_MILLION).toLocaleString("tr-TR", { maximumFractionDigits: 2 })} (tahmini)</div></div>` +
       `<div class="stat${out ? " warn" : ""}"><div class="v">${nf(out)}</div><div class="k">Hakkı dolan kullanıcı</div></div>` +
       `<div class="stat"><div class="v">${esc(reset)}</div><div class="k">Hakların yenileneceği tarih</div></div>`;
-    $("usersLead").textContent = "Kullanıcılar ilk girişte otomatik eklenir. Henüz giriş yapmamış birine önceden hak vermek için “Kullanıcı ekle”yi kullanın.";
+    $("usersLead").textContent = "Kullanıcılar Active Directory ile ilk giriş yaptıklarında otomatik olarak listeye eklenir.";
 
     const q = $("search").value.trim().toLocaleLowerCase("tr-TR");
     const list = users.filter((u) => !q || (u.email + " " + (u.name || "")).toLocaleLowerCase("tr-TR").includes(q));
@@ -335,9 +329,8 @@
         const on = selected.has(u.email);
         return `<tr class="${on ? "sel" : ""}" data-email="${esc(u.email)}">` +
           `<td class="ck"><input type="checkbox" data-sel${on ? " checked" : ""} aria-label="${esc(u.email)} seç"></td>` +
-          `<td class="who"><strong>${esc(u.name || u.email)}</strong>${u.name ? `<small>${esc(u.email)}</small>` : ""}` +
-            (u.neverSignedIn ? ' <span class="tag">henüz giriş yapmadı</span>' : "") + `</td>` +
-          `<td>${u.neverSignedIn ? "—" : esc(fmtDate(u.lastSeenAt))}</td>` +
+          `<td class="who"><strong>${esc(u.name || u.email)}</strong>${u.name ? `<small>${esc(u.email)}</small>` : ""}</td>` +
+          `<td>${esc(fmtDate(u.lastSeenAt))}</td>` +
           `<td class="use"><div class="bar${cls}"><span style="width:${pct}%"></span></div>` +
             `<small>${short(u.used)} / ${short(u.limit)} · ${nf(u.questions)} soru</small></td>` +
           `<td><span class="lim">${short(u.limit)}</span> ${src}` +
@@ -377,7 +370,6 @@
     if (!confirm(`${nf(selected.size)} kullanıcının kişiye özel hakkı kaldırılacak; varsayılan hak (${short(data.defaultLimit)}) geçerli olacak. Devam edilsin mi?`)) return;
     await saveLimits([...selected], null, $("bulkReset"));
   });
-  $("addBtn").addEventListener("click", () => openEditor({ emails: [], title: "Kullanıcı ekle", sub: "Henüz giriş yapmamış birine önceden hak tanımlayın; ilk girişinde bu hak geçerli olur.", own: data.defaultLimit, isNew: true }));
 
   // ---- Varsayılan hak ----
   let defValue = null;
@@ -407,15 +399,13 @@
     editTarget = t;
     $("dlgTitle").textContent = t.title;
     $("dlgSub").textContent = t.sub || "";
-    $("dlgEmail").hidden = !t.isNew;
-    $("dlgEmail").value = "";
     $("dlgDefaultInfo").textContent = `Şu anki varsayılan: ${nf(data.defaultLimit)} token (${short(data.defaultLimit)})`;
-    $(t.own == null && !t.isNew ? "dlgDefault" : "dlgOwn").checked = true;
+    $(t.own == null ? "dlgDefault" : "dlgOwn").checked = true;
     dlgTok.set(t.own ?? data.defaultLimit);
     syncMode();
     $("dlgStatus").textContent = "";
     $("dlg").showModal();
-    (t.isNew ? $("dlgEmail") : $("dlgInput")).focus();
+    $("dlgInput").focus();
   }
   // "Varsayılanı kullan" seçiliyken hak alanı soluk görünür; alana yazmak veya hazır değer seçmek "Kişiye özel"i seçer.
   function syncMode() { $("ownBox").classList.toggle("dim", $("dlgDefault").checked); }
@@ -427,12 +417,7 @@
   document.querySelector('.presets[data-for="dlgInput"]').addEventListener("click", pickOwn);
   $("dlgSave").addEventListener("click", async () => {
     const st = $("dlgStatus");
-    let emails = editTarget.emails;
-    if (editTarget.isNew) {
-      const e = $("dlgEmail").value.trim();
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) { st.className = "status err"; st.textContent = "Geçerli bir e-posta yazın."; $("dlgEmail").focus(); return; }
-      emails = [e];
-    }
+    const emails = editTarget.emails;
     const own = $("dlgOwn").checked;
     const v = own ? dlgTok.value() : null;
     if (own && v == null) { st.className = "status err"; st.textContent = "Geçerli bir hak yazın."; $("dlgInput").focus(); return; }
