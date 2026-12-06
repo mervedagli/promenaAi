@@ -15,7 +15,7 @@ var repos = builder.Configuration.GetSection("Repos").Get<List<RepoConfig>>() ??
 var foundry = builder.Configuration.GetSection("Foundry").Get<FoundryOptions>() ?? new FoundryOptions();
 var agentOptions = builder.Configuration.GetSection("Agent").Get<AgentOptions>() ?? new AgentOptions();
 
-// Cevap modları (Hızlı / Dengeli / Derin). Ayar dosyasında yoksa varsayılanlar kullanılır.
+// Cevap modları (Hızlı / Dengeli). Ayar dosyasında yoksa varsayılanlar kullanılır.
 var answerModes = builder.Configuration.GetSection("AnswerModes").Get<List<AnswerModeOptions>>() is { Count: > 0 } configuredModes
     ? configuredModes
     : AnswerModeOptions.Defaults(agentOptions);
@@ -23,7 +23,7 @@ var openAi = builder.Configuration.GetSection("OpenAI").Get<OpenAiOptions>() ?? 
 openAi.ApiKey ??= Environment.GetEnvironmentVariable("OPENAI_FOUNDRY_API_KEY");
 // Bu dalda (gpt-modlar) soru cevaplayan bütün modlar GPT'dir: bağlantı ayarı yoksa uygulama açıklamalı bir hatayla durur.
 if (!openAi.Enabled && answerModes.Any(m => m.IsOpenAi))
-    throw new InvalidOperationException("OpenAI:Endpoint ve OpenAI:Deployment ayarları boş. Bu dalda Hızlı / Dengeli / Derin modları GPT ile " +
+    throw new InvalidOperationException("OpenAI:Endpoint ve OpenAI:Deployment ayarları boş. Bu dalda Hızlı / Dengeli modları GPT ile " +
         "çalışır; appsettings.Local.json dosyasına OpenAI bölümünü ekleyin (örnek: appsettings.Local.example.json) ve anahtarı " +
         "user-secrets'a (OpenAI:ApiKey) veya OPENAI_FOUNDRY_API_KEY ortam değişkenine koyun.");
 var defaultMode = answerModes.FirstOrDefault(m => m.Default) ?? answerModes[0];
@@ -90,6 +90,9 @@ builder.Services.AddHostedService<CatalogFreshnessSweeper>();
 // Katalog anahtarı ayar dosyasında değil; user-secrets ("Catalog:Key") veya ortam değişkeninden gelir.
 builder.Services.AddSingleton(builder.Configuration.GetSection("Catalog").Get<CatalogOptions>() ?? new CatalogOptions());
 builder.Services.AddSingleton<CatalogService>();
+// Kullanıcı başına aylık token hakkı (giriş yapan kullanıcılar "users" kapsayıcısına kaydedilir).
+builder.Services.AddSingleton(builder.Configuration.GetSection("Quota").Get<QuotaOptions>() ?? new QuotaOptions());
+builder.Services.AddSingleton<QuotaService>();
 // Soru metni üst sınırı (karakter). Ekran sayaç gösterir; sunucu daha uzun soruyu model çağırmadan reddeder.
 var maxQuestionChars = Math.Max(100, builder.Configuration.GetValue("MaxQuestionChars", 2000));
 var scopeDefinitions = builder.Configuration.GetSection("Scopes").Get<List<ScopeDefinition>>() ?? [];
@@ -471,7 +474,7 @@ app.MapPost("/api/catalog/sources-preview", (SourcesPreviewRequest req, SourceTr
 // cevap Server-Sent Events (SSE) ile akıtılır. Bağlantı koparsa tarayıcı GET /api/ask/{id}/stream ile kaldığı
 // yerden devam eder; sayfa yenilenirse aynı adresle tüm olaylar baştan gelir.
 app.MapPost("/api/ask", async (AskRequest request, AnalystAgent agent, ScopeService scopes, ScopeGuard guard, AskJobStore jobs,
-    HttpContext http, ILogger<Program> logger) =>
+    QuotaService quota, HttpContext http, ILogger<Program> logger) =>
 {
     if (string.IsNullOrWhiteSpace(request.Question))
     {
@@ -494,6 +497,15 @@ app.MapPost("/api/ask", async (AskRequest request, AnalystAgent agent, ScopeServ
         return;
     }
 
+    // Aylık token hakkı bitmişse model çağrılmaz.
+    var quotaUser = quota.UserKey(http, authSettings);
+    if (await quota.CheckAsync(quotaUser, http.RequestAborted) is { Exhausted: true } exhausted)
+    {
+        http.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        await http.Response.WriteAsJsonAsync(new { error = QuotaService.ExhaustedMessage(exhausted), quota = exhausted });
+        return;
+    }
+
     var job = jobs.Create();
     var question = request.Question.Trim();
     var mode = ResolveMode(request.Mode, request.FastMode);
@@ -504,7 +516,7 @@ app.MapPost("/api/ask", async (AskRequest request, AnalystAgent agent, ScopeServ
     {
         try
         {
-            await agent.RunAsync(question, scope, mode, e => { job.Add(e); return Task.CompletedTask; }, job.Cancellation.Token,
+            await agent.RunAsync(question, scope, mode, quota.Track(job, quotaUser), job.Cancellation.Token,
                 request.AnswerLength);
         }
         catch (OperationCanceledException) when (job.Cancellation.IsCancellationRequested)
@@ -545,11 +557,28 @@ app.MapGet("/api/ask/{id}/stream", async (string id, int? after, AskJobStore job
     await AskJobStore.StreamAsync(job, after ?? 0, http);
 });
 
+// Giriş yapan kullanıcıyı kaydeder ve bu ayki token hakkını döndürür (ekrandaki "Kalan kullanımlarım").
+app.MapGet("/api/quota", async (QuotaService quota, HttpContext http, ILogger<Program> logger) =>
+{
+    var user = quota.UserKey(http, authSettings);
+    if (user == null) return Results.Json(new { enabled = false });
+    try
+    {
+        await quota.RegisterAsync(user, authSettings.Enabled ? AuthSetup.DisplayName(http.User) : null, http.RequestAborted);
+        return Results.Json(await quota.GetStatusAsync(user, http.RequestAborted));
+    }
+    catch (Exception ex) when (ex is CosmosException or InvalidOperationException or Azure.Identity.AuthenticationFailedException)
+    {
+        logger.LogError(ex, "Kota okunamadı");
+        return Results.Json(new { enabled = false });
+    }
+});
+
 app.MapDocumentEndpoints(authSettings);
 
 app.Run();
 
-// FastMode eski ekranlarla uyumluluk için duruyor; yeni ekran Mode ("fast" / "balanced" / "deep") gönderir.
+// FastMode eski ekranlarla uyumluluk için duruyor; yeni ekran Mode ("fast" / "balanced") gönderir. Derin mod kaldırıldı; eski "deep" istekleri varsayılan moda düşer.
 // TopicIds: ekranda birden çok konu seçilebilir. TopicId tek konulu eski istekler için duruyor.
 public sealed record AskRequest(string Question, string? ScopeId = null, string? TopicId = null, bool FastMode = false, string? Mode = null,
     string[]? TopicIds = null, string? AnswerLength = null);

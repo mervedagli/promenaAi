@@ -8,7 +8,7 @@ analiste sade dille ve örneklerle anlatılır, kod referansları ekranda kapal�
 
 ## Nasıl çalışır?
 
-1. Analist ihale tipini, konuyu ve cevap modunu (Hızlı / Dengeli / Derin) seçip soruyu yazar. Aynı soru ya da
+1. Analist ihale tipini, konuyu ve cevap modunu (Hızlı / Dengeli) seçip soruyu yazar. Aynı soru ya da
    çok benzer bir soru kural kataloğunda onaylıysa cevap **model çağrılmadan** gelir.
 2. Değilse Claude, kod haritası ve salt okunur araçlarla kodu inceler (dosya yazamaz, komut çalıştıramaz).
 3. Taslak cevap, program tarafından hazırlanan kanıt paketiyle ayrıca doğrulanır (Hızlı modda atlanır).
@@ -93,7 +93,6 @@ Katalogda cevap yoksa modelin ne kadar titiz (ve ne kadar uzun) çalışacağın
 |---|---|---|---|---|
 | **Hızlı** | low | 6 | yok (cevap "doğrulanmamış" işaretlenir) | 1–2 dk |
 | **Dengeli** (varsayılan) | medium | 12 | kanıt paketiyle tek çağrı, ek okuma yok | 3–4 dk |
-| **Derin** | high | 24 | kanıt paketi + en fazla 8 ek okuma | 8–10 dk |
 
 Süreler hedeftir; gerçek süre sorunun karmaşıklığına ve modele bağlıdır. Her cevabın altında mod, süre ve token özeti
 görünür; ayarları bu değerlere bakarak `appsettings.json` → `AnswerModes` bölümünden değiştirebilirsiniz:
@@ -113,7 +112,7 @@ büyüklüğüdür. Uygulamada:
 - **Araç çıktısı üst sınırı 10.000 karakterdir** (önceden 20.000). Büyük bir okuma sonraki her turda yeniden gider.
 - **Tekrar okuma engellenir.** `read_file` / `read_method` ile istenen satırlar konuşmada zaten varsa (başlangıç paketi,
   önceki bir okuma veya ek kanıt paketi) kod tekrar gönderilmez; modele "bu kod zaten konuşmada var" notu döner.
-- **Tur sınırları düşürüldü** (Hızlı 6, Dengeli 12, Derin 24) ve modele sorunun başında araç bütçesi söylenir.
+- **Tur sınırları düşürüldü** (Hızlı 6, Dengeli 12) ve modele sorunun başında araç bütçesi söylenir.
 - **Ölçüm:** cevabın altındaki "Okumalar ve turlar" bölümü en büyük araç çıktılarını, engellenen tekrar okumaları ve
   tur tur gönderilen girdiyi gösterir; aynı bilgiler uygulama loguna da yazılır. `ModelKarsilastirma` aracının
   `cevaplar.md` tablosunda araç çağrısı, araç çıktısı ve engellenen tekrar sütunları vardır.
@@ -127,7 +126,6 @@ paketi, doğrulama); yalnızca model çağrısı Foundry'deki OpenAI Responses A
 |---|---|---|---|
 | **Hızlı** | low | 6 | yok (cevap "doğrulanmamış" işaretlenir) |
 | **Dengeli** (varsayılan) | medium | 12 | kanıt paketiyle tek çağrı, ek okuma yok |
-| **Derin** | high | 24 | kanıt paketi + en fazla 8 ek okuma |
 
 Ayarlar Claude modlarıyla aynıdır; `appsettings.json` → `AnswerModes` içindeki `"Provider": "openai"` modu GPT'ye
 yönlendirir. GPT'de `xhigh` / `max` yoktur, bunlar `high` olarak gönderilir. Doküman soruları (Dokümanlar sayfası)
@@ -311,8 +309,7 @@ Paketi model çağırmadan görmek için: `GET /api/starter-preview?scope=aggreg
 
 Taslak cevap hazırlandıktan sonra program, **model kullanmadan** bir kanıt paketi hazırlar: taslaktaki
 `dosya:satır` referansları, adı geçen metotların gövdeleri, akış ağacı ve akıştaki kontrol metotları
-(ekran, BFF, Sourcing). Ayrı bir doğrulayıcı bu paketle çalışır. Derin modda en fazla `VerifyMaxToolTurns`
-(varsayılan 8) ek okuma yapabilir; Dengeli modda ek okuma yapmadan tek çağrıda doğrular; Hızlı modda bu aşama atlanır. Kanıt paketini görmek için: `POST /api/evidence-preview` (`{ "draft": "...", "scopeId": "...", "topicId": "..." }`).
+(ekran, BFF, Sourcing). Ayrı bir doğrulayıcı bu paketle çalışır. Dengeli modda ek okuma yapmadan tek çağrıda doğrular; Hızlı modda bu aşama atlanır. Kanıt paketini görmek için: `POST /api/evidence-preview` (`{ "draft": "...", "scopeId": "...", "topicId": "..." }`).
 
 ## Kural kataloğu (Azure Cosmos DB)
 

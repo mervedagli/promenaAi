@@ -23,7 +23,7 @@ public sealed partial class AnalystAgent(
     private const int MaxMethodBodies = 4;
 
     /// <param name="mode">
-    /// Cevap modu (Hızlı / Dengeli / Derin): düşünme seviyesi, araç turu sınırı ve doğrulama şekli.
+    /// Cevap modu (Hızlı / Dengeli): düşünme seviyesi, araç turu sınırı ve doğrulama şekli.
     /// Doğrulama yapılmayan modlarda cevap "doğrulanmamış" olarak işaretlenir; analist yine de onaylayabilir.
     /// </param>
     /// <param name="answerLength">"auto" (varsayılan: soru biçimine göre), "short" (kısa, net) veya "long" (ayrıntılı).</param>
@@ -152,7 +152,7 @@ public sealed partial class AnalystAgent(
             logger.LogWarning("Doğrulayıcı tam cevap döndürmedi ({Length} karakter); taslak gösteriliyor", verified.Text.Length);
             await emit(new AgentEvent("answer-unverified",
                 "> ⚠️ Doğrulama adımı tam bir cevap üretemedi. Aşağıdaki taslak koda karşı **doğrulanmadı**; " +
-                "kaynaklarına bakarak kontrol edin veya soruyu Derin modda yeniden sorun.\n\n" + draft.Text));
+                "kaynaklarına bakarak kontrol edin veya soruyu yeniden sorun.\n\n" + draft.Text));
             return;
         }
 

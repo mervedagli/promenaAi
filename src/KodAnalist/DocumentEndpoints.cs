@@ -213,7 +213,7 @@ public static class DocumentEndpoints
         // Soru: seçili dokümanlar modele verilir. İş arka planda çalışır (AskJobStore); bağlantı koparsa tarayıcı
         // GET /api/ask/{id}/stream ile kaldığı yerden devam eder.
         app.MapPost("/api/docs/ask", async (DocumentAskRequest req, DocumentStore store, DocumentOptions options,
-            DocumentAgent agent, ScopeService scopes, AskJobStore jobs, HttpContext http, ILogger<DocumentAgent> logger) =>
+            DocumentAgent agent, ScopeService scopes, AskJobStore jobs, QuotaService quota, HttpContext http, ILogger<DocumentAgent> logger) =>
         {
             async Task Fail(int status, string error)
             {
@@ -256,6 +256,15 @@ public static class DocumentEndpoints
                 return;
             }
 
+            // Aylık token hakkı bitmişse model çağrılmaz (soru sorma ekranıyla ortak hak).
+            var quotaUser = quota.UserKey(http, auth);
+            if (await quota.CheckAsync(quotaUser, http.RequestAborted) is { Exhausted: true } exhausted)
+            {
+                http.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+                await http.Response.WriteAsJsonAsync(new { error = QuotaService.ExhaustedMessage(exhausted), quota = exhausted });
+                return;
+            }
+
             var job = jobs.Create();
             var question = req.Question.Trim();
             var history = (req.History ?? []).Where(h => !string.IsNullOrWhiteSpace(h.Question) && !string.IsNullOrWhiteSpace(h.Answer)).ToList();
@@ -265,7 +274,7 @@ public static class DocumentEndpoints
             {
                 try
                 {
-                    await agent.RunAsync(docs, question, history, e => { job.Add(e); return Task.CompletedTask; }, job.Cancellation.Token);
+                    await agent.RunAsync(docs, question, history, quota.Track(job, quotaUser), job.Cancellation.Token);
                 }
                 catch (OperationCanceledException) when (job.Cancellation.IsCancellationRequested)
                 {

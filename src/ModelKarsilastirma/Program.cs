@@ -8,7 +8,7 @@
 //   --url       Uygulamanın adresi (varsayılan http://localhost:5062)
 //   --scope     İhale tipi kimliği (varsayılan aggregated = İngiliz – Grup Toplamlı)
 //   --topic     Konu kimliği (varsayılan yok)
-//   --modes     Karşılaştırılacak modlar, virgülle (varsayılan fast,balanced,deep)
+//   --modes     Karşılaştırılacak modlar, virgülle (varsayılan fast,balanced)
 //   --repeat    Her soru her modda kaç kez sorulsun (varsayılan 2; tutarlılık için)
 //   --questions Soru dosyası (varsayılan sorular.txt)
 //   --out       Sonuç klasörü (varsayılan sonuclar/<tarih-saat>)
@@ -23,7 +23,7 @@ var opts = ParseArgs(args);
 var baseUrl = opts.GetValueOrDefault("url", "http://localhost:5062").TrimEnd('/');
 var scope = opts.GetValueOrDefault("scope", "aggregated");
 var topic = opts.GetValueOrDefault("topic", "");
-var modes = opts.GetValueOrDefault("modes", "fast,balanced,deep").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+var modes = opts.GetValueOrDefault("modes", "fast,balanced").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 var repeat = int.Parse(opts.GetValueOrDefault("repeat", "2"), CultureInfo.InvariantCulture);
 var questionsFile = opts.GetValueOrDefault("questions", Path.Combine(AppContext.BaseDirectory, "sorular.txt"));
 var outDir = opts.GetValueOrDefault("out", Path.Combine("sonuclar", DateTime.Now.ToString("yyyyMMdd-HHmm", CultureInfo.InvariantCulture)));

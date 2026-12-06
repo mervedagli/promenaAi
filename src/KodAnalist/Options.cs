@@ -115,7 +115,7 @@ public sealed class AgentOptions
 }
 
 /// <summary>
-/// Ekrandaki cevap modu (Hızlı / Dengeli / Derin). Süre ile titizlik arasındaki dengeyi belirler.
+/// Ekrandaki cevap modu (Hızlı / Dengeli). Süre ile titizlik arasındaki dengeyi belirler.
 /// Liste appsettings.json içindeki "AnswerModes" bölümünden gelir; ekrandaki sıra da oradaki sıradır.
 /// </summary>
 public sealed class AnswerModeOptions
@@ -164,7 +164,6 @@ public sealed class AnswerModeOptions
     [
         new() { Id = "fast", Label = "Hızlı", Description = "1–2 dk. Doğrulama yok; kısa inceleme.", Effort = "low", MaxToolTurns = 10, Verify = "none" },
         new() { Id = "balanced", Label = "Dengeli", Description = "3–4 dk. Kanıt paketiyle tek adımda doğrulanır.", Effort = "medium", MaxToolTurns = 20, Verify = "single", Default = true },
-        new() { Id = "deep", Label = "Derin", Description = "8–10 dk. En titiz inceleme ve doğrulama.", Effort = "high", MaxToolTurns = agent.MaxToolTurns, Verify = "tools", VerifyMaxToolTurns = agent.VerifyMaxToolTurns },
     ];
 }
 
