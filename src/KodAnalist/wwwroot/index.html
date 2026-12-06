@@ -918,17 +918,13 @@
   let lastAsk = null;   // { question, scopeId, topicIds, answer, mode, verified } — onaylama formu için
 
   // İhale tipi ve konu listelerini sunucudan yükle. "Tümü" seçeneği yok: her soru bir ihale tipi ve konuyla
-  // sorulur (başlangıç paketi ve önbellek ancak böyle çalışır). Son seçim tarayıcıda hatırlanır.
-  const SELECTION_KEY = "kodAnalistSelection";
-  // Sayfa yenilendiyse (F5) soru alanı ve ihale tipi / konu seçimi sıfırlanır. Başka sayfadan dönüldüğünde
-  // (ör. Onaylı kurallar → Soru sor) son seçim korunur.
+  // sorulur (başlangıç paketi ve önbellek ancak böyle çalışır). Sayfa her açılışta boş gelir: süreç türü, tip,
+  // konu, inceleme modu ve yanıt uzunluğu seçili değildir (kurallar sayfasından gelen soru hariç).
   const pageReloaded = (() => {
     try { return performance.getEntriesByType("navigation")[0]?.type === "reload"; } catch { return false; }
   })();
-  if (pageReloaded) {
-    questionEl.value = "";
-    try { localStorage.removeItem(SELECTION_KEY); } catch { /* yok say */ }
-  }
+  questionEl.value = "";   // tarayıcının geri dönüşte doldurduğu eski soru da temizlenir
+  try { localStorage.removeItem("kodAnalistSelection"); localStorage.removeItem("kodAnalistMode"); } catch { /* yok say */ }
   fetch("/api/scopes").then((r) => r.json()).then((data) => {
     allScopes = data.scopes;
     allTopics = data.topics;
@@ -939,14 +935,7 @@
     for (const fam of [...new Set(data.scopes.map((s) => s.family || "auction"))])
       familyEl.append(new Option(familyLabels[fam] || fam, fam));
     fillScopes();
-    let initialTopics = [];
-    if (!pageReloaded) try {
-      const saved = JSON.parse(localStorage.getItem(SELECTION_KEY) || "null");
-      if (saved?.scopeId) selectScope(saved.scopeId);
-      else if (saved?.familyId && [...familyEl.options].some((o) => o.value === saved.familyId)) { familyEl.value = saved.familyId; fillScopes(); }
-      if (saved) initialTopics = saved.topicIds || (saved.topicId ? [saved.topicId] : []);
-    } catch { /* depolama kapalıysa ilk seçenekler kalır */ }
-    setTopics(initialTopics);
+    setTopics([]);
     // Kurallar sayfasından "Ana ekranda yeniden incele" ile gelindiyse: soru, ihale tipi ve konu hazır gelir.
     const incoming = new URLSearchParams(location.search);
     if (incoming.has("question")) {
@@ -1017,7 +1006,7 @@
   for (const c of [
     { value: "short", title: "Kısa", icon: "short", desc: "Sorunuza hızlı ve öz bir yanıt verir.",
       tooltip: "Net cevap (Evet / Hayır / Ayara bağlı) ve 2-3 cümlelik gerekçe." },
-    { value: "long", title: "Detaylı", icon: "long", checked: true,
+    { value: "long", title: "Detaylı", icon: "long",
       desc: "Sorunuza daha kapsamlı yanıt verir. İş kuralı, istisnalar ve önemli detayları birlikte sunar.",
       tooltip: "Başlıklar, örnek senaryolar ve dikkat edilecek noktalarla tam açıklama." },
   ]) lengthsEl.appendChild(choiceCard({ name: "length", ...c }));
@@ -1025,10 +1014,11 @@
   // kurallarla belirler, model kullanılmaz). Analist kartlardan birine tıklarsa o soru için seçim onundur ve otomatik
   // değiştirme durur; soru silinince veya "Yeni soru sor" ile yeniden otomatik olur.
   let autoShort = false, lengthManual = false, shapeTimer = null, shapeNo = 0;
-  const selectedLength = () => document.querySelector("input[name=length]:checked")?.value || "long";
+  // Başlangıçta yanıt uzunluğu seçili değildir; soru yazılınca sistem birini seçer, analist değiştirebilir.
+  const selectedLength = () => document.querySelector("input[name=length]:checked")?.value || null;
   function setLength(value) {
-    const radio = lengthsEl.querySelector(`input[name=length][value="${value}"]`);
-    if (radio) radio.checked = true;
+    for (const r of lengthsEl.querySelectorAll("input[name=length]")) r.checked = r.value === value;
+    if (typeof updateAskState === "function") updateAskState();
   }
   function showLengthDesc() {
     const q = questionEl.value.trim();
@@ -1051,25 +1041,22 @@
       } catch { /* tespit yapılamazsa Detaylı kalır */ }
       if (my !== shapeNo) return;
       autoShort = short;
-      if (!lengthManual) setLength(short ? "short" : "long");
+      if (!lengthManual) setLength(question.length >= 6 ? (short ? "short" : "long") : null);
       showLengthDesc();
     }, 350);
   }
   // Yalnızca kullanıcının tıklaması "change" olayı üretir (programla seçim üretmez): bundan sonra otomatik seçim durur.
-  lengthsEl.addEventListener("change", () => { lengthManual = true; showLengthDesc(); });
+  lengthsEl.addEventListener("change", () => { lengthManual = true; showLengthDesc(); updateAskState(); });
   questionEl.addEventListener("input", scheduleShape);
   showLengthDesc();
   scheduleShape();
 
-  // Cevap modları (Hızlı / Dengeli). Seçim tarayıcıda hatırlanır.
+  // Cevap modları (Hızlı / Dengeli). Başlangıçta seçili değildir; "Önerilen" etiketi yol gösterir.
   const modesEl = document.getElementById("modes");
   let modes = [];
   function renderModes(list) {
     modes = list;
     if (list.length === 0) { modesEl.style.display = "none"; return; }
-    let saved = null;
-    try { saved = localStorage.getItem("kodAnalistMode"); } catch { /* depolama kapalı olabilir */ }
-    const selected = list.find((m) => m.id === saved) || list.find((m) => m.isDefault) || list[0];
     // Analiste sade açıklama; teknik ayrıntı (düşünme seviyesi, tur sayısı) kartın ipucunda.
     const MODE_TEXT = {
       fast: "Basit sorulara kısa sürede cevap almak için kullanılır. Ek AI doğrulaması yapılmaz.",
@@ -1079,11 +1066,8 @@
     document.getElementById("modeInfo").title = list.map((m) => `${m.label}: ${MODE_TEXT[m.id] || m.description}`).join("\n");
     for (const m of list) {
       const label = choiceCard({ name: "mode", value: m.id, title: m.label, icon: ICONS[m.id] ? m.id : "balanced",
-        desc: MODE_TEXT[m.id] || m.description, tag: m.isDefault ? "Önerilen" : "", checked: m.id === selected.id });
-      label.querySelector("input").addEventListener("change", (e) => {
-        try { localStorage.setItem("kodAnalistMode", e.target.value); } catch { /* yok say */ }
-        showModeDesc();
-      });
+        desc: MODE_TEXT[m.id] || m.description, tag: m.isDefault ? "Önerilen" : "", checked: false });
+      label.querySelector("input").addEventListener("change", () => { showModeDesc(); updateAskState(); });
       modesEl.appendChild(label);
     }
     showModeDesc();
@@ -1146,8 +1130,6 @@
 
   // İhale tipi veya konu değişince açık katalog kaydı kapanır ve liste yeni seçime göre yeniden gelir.
   function onSelectionChange() {
-    try { localStorage.setItem(SELECTION_KEY, JSON.stringify({ familyId: familyEl.value, scopeId: scopeEl.value, topicIds: topicIds() })); }
-    catch { /* depolama kapalı olabilir */ }
     hideMismatch();
     closeCatalogEntry();
     loadCatalog();
@@ -1285,7 +1267,7 @@
     relatedEl.hidden = false;
     for (const li of relatedEl.querySelectorAll("li")) li.addEventListener("click", () => {
       const banner = `Yazdığınız soruya benzer onaylı kural (benzerlik %${Math.round(li.dataset.score * 100)}). Model çağrılmadı.` +
-        `<div><button id="notThisBtn" data-model class="secondary">Bu değil, modele sor (${escapeHtml(selectedMode()?.label || "model")} mod)</button></div>`;
+        `<div><button id="notThisBtn" data-model class="secondary">Bu değil, modele sor${selectedMode() ? ` (${escapeHtml(selectedMode().label)} mod)` : ""}</button></div>`;
       openCatalogEntry(li.dataset.scope, li.dataset.id, banner);
     });
   }
@@ -1432,7 +1414,7 @@
         `Sorunuza en yakın onaylı kural gösteriliyor (benzerlik %${Math.round(m.best.score * 100)}). ` +
         `Model çağrılmadı, token harcanmadı.<br><strong>Eşleşen soru:</strong> ${escapeHtml(m.best.question)}` +
         (others ? `<div style="margin-top:6px">Diğer benzer kurallar:</div><ul class="catalog-list">${others}</ul>` : "") +
-        `<div><button id="notThisBtn" data-model class="secondary">Bu değil, modele sor (${escapeHtml(selectedMode()?.label || "model")} mod)</button></div>`;
+        `<div><button id="notThisBtn" data-model class="secondary">Bu değil, modele sor${selectedMode() ? ` (${escapeHtml(selectedMode().label)} mod)` : ""}</button></div>`;
       await openCatalogEntry(m.best.scopeId, m.best.id, banner);
       for (const li of answerEl.querySelectorAll(".match-banner li[data-id]"))
         li.addEventListener("click", () => openCatalogEntry(li.dataset.scope, li.dataset.id));
@@ -1447,7 +1429,7 @@
       answerEl.innerHTML = `<h2 style="font-size:16px;margin-top:0">Bu soruya benzer onaylı kurallar var</h2>
         <p class="hint">Aradığınız bunlardan biriyse tıklayın; model çağrılmadan açılır.</p>
         <ul class="catalog-list"></ul>
-        <button id="newAskBtn" data-model class="secondary" style="margin-top:12px">Hiçbiri değil, modele sor (${escapeHtml(selectedMode()?.label || "model")} mod)</button>`;
+        <button id="newAskBtn" data-model class="secondary" style="margin-top:12px">Hiçbiri değil, modele sor${selectedMode() ? ` (${escapeHtml(selectedMode().label)} mod)` : ""}</button>`;
       const list = answerEl.querySelector("ul");
       for (const e of m.similar) {
         const li = document.createElement("li");
@@ -1728,10 +1710,13 @@
   const quotaOut = () => window.promenaQuotaExhausted?.() === true;
   function updateAskState() {
     const out = quotaOut();
-    // Süreç türü, tip (RFI'da kendiliğinden) ve en az bir konu seçilmeden soru gönderilemez.
+    // Süreç türü, tip (RFI'da kendiliğinden), en az bir konu, inceleme modu ve yanıt uzunluğu seçilmeden soru
+    // gönderilemez.
     const missing = !familyEl.value ? "Önce süreç türü seçin"
       : !scopeEl.value ? `Önce ${document.getElementById("scopeLabelText").textContent.replace(/^İhale/, "ihale")} seçin`
-      : selectedTopics.length === 0 ? "Önce en az bir konu seçin" : "";
+      : selectedTopics.length === 0 ? "Önce en az bir konu seçin"
+      : !selectedMode() ? "Önce inceleme modu seçin"
+      : !selectedLength() ? (questionEl.value.trim() ? "Önce yanıt uzunluğu seçin" : "Önce sorunuzu yazın") : "";
     askBtn.disabled = busyNow || !!missing || out;
     askBtn.title = out ? "Bu ayki soru hakkınız doldu" : missing;
     for (const b of document.querySelectorAll("[data-model]")) {
@@ -2164,7 +2149,14 @@
     const question = questionEl.value.trim();
     if (!question) return;
     if (quotaOut()) { updateAskState(); document.getElementById("quotaNote").scrollIntoView({ behavior: "smooth", block: "center" }); return; }
-    if (!familyEl.value || !scopeEl.value) { updateAskState(); (familyEl.value ? scopeEl : familyEl).focus(); return; }   // Ctrl+Enter için
+    // Ctrl+Enter ve "modele sor" düğmeleri için: eksik seçim varsa gönderilmez, ilgili alana gidilir.
+    if (!familyEl.value || !scopeEl.value || !selectedMode() || !selectedLength()) {
+      updateAskState();
+      const target = !familyEl.value ? familyEl : !scopeEl.value ? scopeEl : !selectedMode() ? modesEl : lengthsEl;
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+      if (target.focus) target.focus({ preventScroll: true });
+      return;
+    }
     if (currentRun && !currentRun.finished && !currentRun.stopped && currentRun.jobId &&
         !confirm("Bir inceleme hâlâ sürüyor. Yeni soruyu başlatırsanız ekran önceki incelemeyi izlemeyi bırakır. Devam edilsin mi?"))
       return;

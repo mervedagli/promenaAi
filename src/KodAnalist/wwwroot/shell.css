@@ -48,6 +48,8 @@ body {
 .app-brand img { width: 34px; height: 34px; filter: brightness(0) invert(1); }
 .app-brand .sep { width: 1px; height: 28px; background: rgba(255,255,255,.55); }
 .app-brand h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -.01em; color: #fff; }
+.app-brand h1 { white-space: nowrap; }
+@media (max-width: 380px) { .app-brand { gap: 10px; } .app-brand h1 { font-size: 16px; } }
 .acct { position: relative; }
 .acct-btn { border: 0; cursor: pointer; font: inherit; display: flex; align-items: center; gap: 8px; background: transparent; color: #fff; padding: 4px; border-radius: 999px; }
 .acct-btn .av { width: 40px; height: 40px; border-radius: 50%; background: #fff; color: #1d2330; display: flex; align-items: center;
