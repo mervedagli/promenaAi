@@ -237,6 +237,7 @@
           </ul>
         </div>
       </div>
+      <div id="quotaNote" class="quota-note" hidden role="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17h.01"/></svg><span id="quotaNoteText"></span></div>
       <div class="ask-box">
         <textarea id="question" placeholder="Seçili dokümanlar hakkında sorunuzu yazın… (Ctrl+Enter ile gönderilir)"></textarea>
         <div class="ask-actions">
@@ -544,6 +545,15 @@
   }
   el("newChatBtn").addEventListener("click", () => resetConversation("Yeni sohbet. Seçili dokümanlar hakkında sorunuzu yazın."));
   el("askBtn").addEventListener("click", ask);
+  // Aylık token hakkı bittiyse "Sor" kapanır ve sohbetin üstünde açıklama görünür.
+  function updateQuotaState() {
+    const out = window.promenaQuotaExhausted?.() === true;
+    el("askBtn").disabled = busy || out;
+    el("askBtn").title = out ? "Bu ayki soru hakkınız doldu" : "";
+    el("quotaNote").hidden = !out;
+    el("quotaNoteText").textContent = out ? window.promenaQuotaMessage() : "";
+  }
+  document.addEventListener("promena-quota", updateQuotaState);
   el("question").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ask(); } });
 
   function usageLine(text) {
@@ -559,6 +569,7 @@
     const question = el("question").value.trim();
     const picked = selectedDocs();
     if (!question || busy) return;
+    if (window.promenaQuotaExhausted?.()) { updateQuotaState(); return; }
     if (picked.length === 0) { el("askInfo").textContent = "Önce soldan en az bir doküman seçin."; return; }
     if (picked.reduce((a, d) => a + d.tokenEstimate, 0) > maxTokens) { el("askInfo").textContent = "Seçili dokümanlar sınırı aşıyor."; return; }
 
@@ -605,7 +616,7 @@
       answerEl.innerHTML = `<div class="err">${escapeHtml(run.error || "Cevap alınamadı.")}</div>`;
     }
     if (run.usage) turn.insertAdjacentHTML("beforeend", `<div class="usage">${escapeHtml(usageLine(run.usage))}</div>`);
-    busy = false; el("askBtn").disabled = false;
+    busy = false; updateQuotaState();
     renderMeter();
   }
 

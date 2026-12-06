@@ -49,8 +49,18 @@
   // sunucu güncel durumu ("quota" olayı) gönderir; sayfalar window.promenaSetQuota ile menüyü günceller.
   const fmt = (n) => n >= 1e6 ? (n / 1e6).toLocaleString("tr-TR", { maximumFractionDigits: 1 }) + " Mn"
     : n >= 1e3 ? Math.round(n / 1e3).toLocaleString("tr-TR") + " B" : n.toLocaleString("tr-TR");
+  // Hak bitti mi ve kullanıcıya gösterilecek açıklama (sayfalar "Sor" düğmelerini buna göre kapatır).
+  window.promenaQuotaExhausted = () => !!window.promenaQuota && window.promenaQuota.remaining <= 0;
+  window.promenaQuotaMessage = () => {
+    const q = window.promenaQuota;
+    if (!q) return "";
+    const reset = new Date(q.resetsAt).toLocaleDateString("tr-TR", { day: "numeric", month: "long" });
+    return `Bu ayki soru hakkınız doldu. Hakkınız ${reset} tarihinde yenilenir. Kayıtlı sorulardaki onaylı cevapları ` +
+      "görmeye devam edebilirsiniz; ek hak için yöneticinize başvurun.";
+  };
   window.promenaSetQuota = (q) => {
     window.promenaQuota = q?.enabled ? q : null;
+    document.dispatchEvent(new CustomEvent("promena-quota", { detail: window.promenaQuota }));
     const row = $("quotaRow");
     if (!row) return;
     row.hidden = !window.promenaQuota;

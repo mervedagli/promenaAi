@@ -683,6 +683,7 @@
     </label>
     <div id="qWarn" class="qwarn" aria-live="polite"></div>
     <div id="related" class="related" hidden aria-live="polite"></div>
+    <div id="quotaNote" class="quota-note" hidden role="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17h.01"/></svg><span id="quotaNoteText"></span></div>
     <div class="ask-bar">
       <div class="status-row"><span id="status" class="hint">Ctrl + Enter ile de gönderebilirsiniz. Katalogda cevap yoksa model seçtiğiniz modda inceler.</span></div>
       <div class="btns">
@@ -1262,7 +1263,7 @@
     relatedEl.hidden = false;
     for (const li of relatedEl.querySelectorAll("li")) li.addEventListener("click", () => {
       const banner = `Yazdığınız soruya benzer onaylı kural (benzerlik %${Math.round(li.dataset.score * 100)}). Model çağrılmadı.` +
-        `<div><button id="notThisBtn" class="secondary">Bu değil, modele sor (${escapeHtml(selectedMode()?.label || "model")} mod)</button></div>`;
+        `<div><button id="notThisBtn" data-model class="secondary">Bu değil, modele sor (${escapeHtml(selectedMode()?.label || "model")} mod)</button></div>`;
       openCatalogEntry(li.dataset.scope, li.dataset.id, banner);
     });
   }
@@ -1372,8 +1373,9 @@
       <div class="hint" style="margin-bottom:8px">${data.upToDate
         ? "Bu cevap onaylı ve dayandığı kod değişmedi. Yine de yeniden incelemek isterseniz model çalışır ve token harcanır."
         : "Bu cevabın dayandığı kod değişti. Yeniden inceleyip yeni cevabı onaylamanız önerilir."}</div>
-      <button id="reaskBtn" class="${data.upToDate ? "secondary" : ""}">Yeniden incele (model çalışır)</button>`;
+      <button id="reaskBtn" data-model class="${data.upToDate ? "secondary" : ""}">Yeniden incele (model çalışır)</button>`;
     document.getElementById("reaskBtn").addEventListener("click", () => ask(true));
+    updateAskState();   // hak bittiyse modeli çalıştıran düğmeler kapalı gelsin
   }
 
   // "Sor" düğmesi: model çağrılmadan önce katalogda aynı / benzer onaylı soru aranır.
@@ -1408,7 +1410,7 @@
         `Sorunuza en yakın onaylı kural gösteriliyor (benzerlik %${Math.round(m.best.score * 100)}). ` +
         `Model çağrılmadı, token harcanmadı.<br><strong>Eşleşen soru:</strong> ${escapeHtml(m.best.question)}` +
         (others ? `<div style="margin-top:6px">Diğer benzer kurallar:</div><ul class="catalog-list">${others}</ul>` : "") +
-        `<div><button id="notThisBtn" class="secondary">Bu değil, modele sor (${escapeHtml(selectedMode()?.label || "model")} mod)</button></div>`;
+        `<div><button id="notThisBtn" data-model class="secondary">Bu değil, modele sor (${escapeHtml(selectedMode()?.label || "model")} mod)</button></div>`;
       await openCatalogEntry(m.best.scopeId, m.best.id, banner);
       for (const li of answerEl.querySelectorAll(".match-banner li[data-id]"))
         li.addEventListener("click", () => openCatalogEntry(li.dataset.scope, li.dataset.id));
@@ -1423,7 +1425,7 @@
       answerEl.innerHTML = `<h2 style="font-size:16px;margin-top:0">Bu soruya benzer onaylı kurallar var</h2>
         <p class="hint">Aradığınız bunlardan biriyse tıklayın; model çağrılmadan açılır.</p>
         <ul class="catalog-list"></ul>
-        <button id="newAskBtn" class="secondary" style="margin-top:12px">Hiçbiri değil, modele sor (${escapeHtml(selectedMode()?.label || "model")} mod)</button>`;
+        <button id="newAskBtn" data-model class="secondary" style="margin-top:12px">Hiçbiri değil, modele sor (${escapeHtml(selectedMode()?.label || "model")} mod)</button>`;
       const list = answerEl.querySelector("ul");
       for (const e of m.similar) {
         const li = document.createElement("li");
@@ -1433,6 +1435,7 @@
         list.appendChild(li);
       }
       document.getElementById("newAskBtn").addEventListener("click", () => ask(true));
+      updateAskState();
       statusEl.textContent = "Katalogda benzer kurallar bulundu; model çağrılmadı.";
       answerFromCatalog = true;   // seçim değişirse bu öneri listesi de temizlenir
       openEntryKey = null;
@@ -1698,10 +1701,24 @@
 
   // "Sor" düğmesi: inceleme sürerken veya konu seçilmemişken kapalı (konusuz soru gönderilemez).
   let busyNow = false;
+  // Aylık token hakkı bittiyse "Sor" ve modeli çalıştıran diğer düğmeler (Yeniden incele, Bu değil / Hiçbiri değil
+  // modele sor, Tekrar dene) kapanır ve formda açıklama görünür. Kayıtlı sorulardaki cevaplar açılmaya devam eder.
+  const quotaOut = () => window.promenaQuotaExhausted?.() === true;
   function updateAskState() {
-    askBtn.disabled = busyNow || selectedTopics.length === 0;
-    askBtn.title = selectedTopics.length === 0 ? "Önce en az bir konu seçin" : "";
+    const out = quotaOut();
+    askBtn.disabled = busyNow || selectedTopics.length === 0 || out;
+    askBtn.title = out ? "Bu ayki soru hakkınız doldu" : selectedTopics.length === 0 ? "Önce en az bir konu seçin" : "";
+    for (const b of document.querySelectorAll("[data-model]")) {
+      b.disabled = out;
+      b.title = out ? "Bu ayki soru hakkınız doldu" : "";
+    }
+    const note = document.getElementById("quotaNote");
+    if (note) {
+      note.hidden = !out;
+      document.getElementById("quotaNoteText").textContent = out ? window.promenaQuotaMessage() : "";
+    }
   }
+  document.addEventListener("promena-quota", () => updateAskState());
   function setBusy(busy, text) {
     busyNow = busy;
     updateAskState();
@@ -1901,7 +1918,8 @@
       `<div class="svc-error" role="alert">` +
       `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${e.icon}</svg>` +
       `<div><strong>${e.title}</strong><p>${escapeHtml(text || e.text)}</p></div>` +
-      (e.noRetry ? "" : `<div class="acts"><button type="button" id="svcRetry">Tekrar dene</button></div>`) + `</div>`;
+      (e.noRetry ? "" : `<div class="acts"><button type="button" id="svcRetry" data-model>Tekrar dene</button></div>`) + `</div>`;
+    updateAskState();
     document.getElementById("svcRetry")?.addEventListener("click", () => {
       if (run?.question) questionEl.value = run.question;   // soru korunur (sayfa yenilendiyse de)
       ask(true);   // katalog yeniden aranmaz; aynı seçimle model tekrar çalışır
@@ -2119,6 +2137,7 @@
   async function ask(force) {
     const question = questionEl.value.trim();
     if (!question) return;
+    if (quotaOut()) { updateAskState(); document.getElementById("quotaNote").scrollIntoView({ behavior: "smooth", block: "center" }); return; }
     if (currentRun && !currentRun.finished && !currentRun.stopped && currentRun.jobId &&
         !confirm("Bir inceleme hâlâ sürüyor. Yeni soruyu başlatırsanız ekran önceki incelemeyi izlemeyi bırakır. Devam edilsin mi?"))
       return;

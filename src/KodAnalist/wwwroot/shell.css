@@ -110,6 +110,12 @@ main { max-width: none; margin: 0; padding: 28px 32px 64px; width: 100%; min-wid
   .card { padding: 16px; }
 }
 
+/* Hak bitti uyarısı (Soru Sor, Dokümanlar) */
+.quota-note { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; padding: 12px 14px; border-radius: 12px;
+  background: var(--error-bg); color: var(--error); font-size: 14px; line-height: 1.5; }
+.quota-note[hidden] { display: none; }
+.quota-note svg { flex: none; width: 20px; height: 20px; margin-top: 1px; }
+
 /* Kalan kullanım (aylık token hakkı) */
 .acct-menu .row .grow small#quotaReset { display: block; color: var(--muted); font-size: 12px; }
 .quota-pill { flex: none; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent);
