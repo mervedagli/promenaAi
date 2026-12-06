@@ -483,6 +483,14 @@ app.MapPost("/api/ask", async (AskRequest request, AnalystAgent agent, ScopeServ
         return;
     }
 
+    // Süreç türü ve tip seçilmeden soru sorulamaz (ekran da "Sor"u kapalı tutar).
+    if (string.IsNullOrWhiteSpace(request.ScopeId) || scopes.Scopes.All(s => s.Id != request.ScopeId))
+    {
+        http.Response.StatusCode = StatusCodes.Status400BadRequest;
+        await http.Response.WriteAsJsonAsync(new { error = "Önce süreç türünü ve tipini seçin." });
+        return;
+    }
+
     if (request.Question.Trim().Length > maxQuestionChars)
     {
         http.Response.StatusCode = StatusCodes.Status400BadRequest;

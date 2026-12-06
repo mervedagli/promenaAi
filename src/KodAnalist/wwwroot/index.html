@@ -412,6 +412,12 @@
     .topic-btn .caret { margin-left: auto; display: inline-flex; }
     .topic-btn .caret svg { width: 18px; height: 18px; }
     .topic-btn .count { display: none !important; }
+    .topic-btn:disabled { cursor: default; opacity: .6; }
+    .card select:invalid, .card select:disabled { color: var(--muted); }
+    .card select option { color: var(--text); }
+    .card select:disabled { cursor: default; opacity: .7; }
+    .fld[hidden] { display: none; }
+    .form-grid.no-scope .topic-fld { grid-column: span 2; }
     /* Form başlığı (kartın içinde): ikon kutusu · ayraç · başlık ve açıklama */
     .card-head { display: flex; align-items: center; gap: 16px; margin: 0 0 20px; }
     .head-ico { flex: none; width: 56px; height: 56px; border-radius: 14px; background: var(--accent-soft); color: var(--accent);
@@ -592,7 +598,7 @@
   <a class="app-brand" href="/">
     <img src="img/favicon.png" alt="" width="34" height="34">
     <span class="sep" aria-hidden="true"></span>
-    <h1>Promena rehberi</h1>
+    <h1>Promena Rehberi</h1>
   </a>
   <div class="acct">
     <button type="button" class="acct-btn" id="acctBtn" aria-haspopup="true" aria-expanded="false" aria-controls="acctMenu" aria-label="Hesap ve ayarlar">
@@ -643,11 +649,11 @@
       <div><h2>Soru Sor</h2><p>Promena hakkında merak ettiğin soruları sor, yanıt al.</p></div>
     </div>
     <div class="form-grid">
-      <label class="fld"><span class="fl">Süreç tipi<i class="req" aria-hidden="true">*</i></span>
-        <select id="family"></select>
+      <label class="fld"><span class="fl">Süreç türü<i class="req" aria-hidden="true">*</i></span>
+        <select id="family" required><option value="" disabled selected>Süreç türü seçin</option></select>
       </label>
-      <label class="fld"><span class="fl">İhale tipi<i class="req" aria-hidden="true">*</i></span>
-        <select id="scope"></select>
+      <label class="fld" id="scopeField"><span class="fl"><span id="scopeLabelText">İhale tipi</span><i class="req" aria-hidden="true">*</i></span>
+        <select id="scope" required><option value="" disabled selected>İhale tipi seçin</option></select>
       </label>
       <div class="fld topic-fld" id="topicLabel">
         <span class="fl">Konu<i class="req" aria-hidden="true">*</i>
@@ -754,13 +760,25 @@
   const answerEl = document.getElementById("answer");
   const scopeEl = document.getElementById("scope");
   const familyEl = document.getElementById("family");
-  // İhale tipi listesi seçili süreç tipindeki tiplerden oluşur.
+  // Tip listesi seçili süreç türündeki tiplerden oluşur; alanın adı türe göre değişir (İhale tipi / RFQ tipi).
+  // RFI'da tek tip olduğundan alan gizlenir ve o tip kendiliğinden seçilir (yalnızca konu seçilir).
+  const SCOPE_LABELS = { auction: "İhale tipi", rfq: "RFQ tipi" };
   function fillScopes() {
-    const fam = familyEl.value || "auction";
+    const fam = familyEl.value;
+    const list = fam ? allScopes.filter((x) => (x.family || "auction") === fam) : [];
+    const label = SCOPE_LABELS[fam] || "Tip";
+    document.getElementById("scopeLabelText").textContent = fam ? label : "İhale tipi";
     scopeEl.innerHTML = "";
-    for (const sc of allScopes.filter((x) => (x.family || "auction") === fam)) scopeEl.append(new Option(sc.label, sc.id));
+    scopeEl.append(new Option(`${fam ? label : "İhale tipi"} seçin`, "", true, true));
+    scopeEl.options[0].disabled = true;
+    for (const sc of list) scopeEl.append(new Option(sc.label, sc.id));
+    scopeEl.disabled = !fam;
+    const hide = fam === "rfi";
+    document.getElementById("scopeField").hidden = hide;
+    document.querySelector(".form-grid").classList.toggle("no-scope", hide);
+    if (hide && list.length) scopeEl.value = list[0].id;
   }
-  // Tipi programla seçer (kayıtlı seçim, kurallar sayfasından gelen soru, uyuşmazlık önerisi): süreç tipi de ona göre değişir.
+  // Tipi programla seçer (kayıtlı seçim, kurallar sayfasından gelen soru, uyuşmazlık önerisi): süreç türü de ona göre değişir.
   function selectScope(id) {
     const sc = allScopes.find((x) => x.id === id);
     if (!sc) return;
@@ -773,8 +791,10 @@
   const topicMenu = document.getElementById("topicMenu");
   const mismatchEl = document.getElementById("mismatch");
   let allScopes = [], allTopics = [], maxTopics = 3, selectedTopics = [];
-  const scopeFamily = () => allScopes.find((s) => s.id === scopeEl.value)?.family || "auction";
-  const topicsForScope = () => allTopics.filter((t) => !t.families?.length || t.families.includes(scopeFamily()));
+  // Konular süreç türüne göre süzülür; tür seçilmeden konu listesi boştur.
+  const scopeFamily = () => familyEl.value || null;
+  const topicsForScope = () => !scopeFamily() ? []
+    : allTopics.filter((t) => !t.families?.length || t.families.includes(scopeFamily()));
   const topicIds = () => [...selectedTopics];
   const topicLabel = (id) => allTopics.find((t) => t.id === id)?.label || id;
 
@@ -807,7 +827,8 @@
     sum.innerHTML = names.length
       ? selectedTopics.map((id) => `<span class="tchip">${escapeHtml(topicLabel(id))}<span class="x" data-remove="${escapeHtml(id)}" ` +
           `title="Konuyu kaldır" aria-hidden="true">✕</span></span>`).join("")
-      : "Konu seçin";
+      : scopeFamily() ? "Konu seçin" : "Önce süreç türü seçin";
+    topicBtn.disabled = !scopeFamily();
     sum.classList.toggle("empty", names.length === 0);
     topicBtn.title = names.join("\n");
     const count = document.getElementById("topicCount");
@@ -913,7 +934,7 @@
     allTopics = data.topics;
     maxTopics = data.maxTopics || 3;
     if (data.maxQuestionChars) { maxQuestionChars = data.maxQuestionChars; questionEl.maxLength = maxQuestionChars; updateQuestionCount(); }
-    // Süreç tipi (E-ihale / RFQ / RFI) ihale tipi listesini süzer.
+    // Süreç türü (E-ihale / RFQ / RFI) tip listesini ve konuları süzer. Varsayılanda hiçbiri seçili değildir.
     const familyLabels = { auction: "E-ihale", rfq: "RFQ", rfi: "RFI" };
     for (const fam of [...new Set(data.scopes.map((s) => s.family || "auction"))])
       familyEl.append(new Option(familyLabels[fam] || fam, fam));
@@ -921,7 +942,8 @@
     let initialTopics = [];
     if (!pageReloaded) try {
       const saved = JSON.parse(localStorage.getItem(SELECTION_KEY) || "null");
-      if (saved) selectScope(saved.scopeId);
+      if (saved?.scopeId) selectScope(saved.scopeId);
+      else if (saved?.familyId && [...familyEl.options].some((o) => o.value === saved.familyId)) { familyEl.value = saved.familyId; fillScopes(); }
       if (saved) initialTopics = saved.topicIds || (saved.topicId ? [saved.topicId] : []);
     } catch { /* depolama kapalıysa ilk seçenekler kalır */ }
     setTopics(initialTopics);
@@ -1124,7 +1146,7 @@
 
   // İhale tipi veya konu değişince açık katalog kaydı kapanır ve liste yeni seçime göre yeniden gelir.
   function onSelectionChange() {
-    try { localStorage.setItem(SELECTION_KEY, JSON.stringify({ scopeId: scopeEl.value, topicIds: topicIds() })); }
+    try { localStorage.setItem(SELECTION_KEY, JSON.stringify({ familyId: familyEl.value, scopeId: scopeEl.value, topicIds: topicIds() })); }
     catch { /* depolama kapalı olabilir */ }
     hideMismatch();
     closeCatalogEntry();
@@ -1706,8 +1728,12 @@
   const quotaOut = () => window.promenaQuotaExhausted?.() === true;
   function updateAskState() {
     const out = quotaOut();
-    askBtn.disabled = busyNow || selectedTopics.length === 0 || out;
-    askBtn.title = out ? "Bu ayki soru hakkınız doldu" : selectedTopics.length === 0 ? "Önce en az bir konu seçin" : "";
+    // Süreç türü, tip (RFI'da kendiliğinden) ve en az bir konu seçilmeden soru gönderilemez.
+    const missing = !familyEl.value ? "Önce süreç türü seçin"
+      : !scopeEl.value ? `Önce ${document.getElementById("scopeLabelText").textContent.replace(/^İhale/, "ihale")} seçin`
+      : selectedTopics.length === 0 ? "Önce en az bir konu seçin" : "";
+    askBtn.disabled = busyNow || !!missing || out;
+    askBtn.title = out ? "Bu ayki soru hakkınız doldu" : missing;
     for (const b of document.querySelectorAll("[data-model]")) {
       b.disabled = out;
       b.title = out ? "Bu ayki soru hakkınız doldu" : "";
@@ -2138,6 +2164,7 @@
     const question = questionEl.value.trim();
     if (!question) return;
     if (quotaOut()) { updateAskState(); document.getElementById("quotaNote").scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+    if (!familyEl.value || !scopeEl.value) { updateAskState(); (familyEl.value ? scopeEl : familyEl).focus(); return; }   // Ctrl+Enter için
     if (currentRun && !currentRun.finished && !currentRun.stopped && currentRun.jobId &&
         !confirm("Bir inceleme hâlâ sürüyor. Yeni soruyu başlatırsanız ekran önceki incelemeyi izlemeyi bırakır. Devam edilsin mi?"))
       return;
