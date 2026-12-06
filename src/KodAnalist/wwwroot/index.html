@@ -412,6 +412,31 @@
     .topic-btn .caret { margin-left: auto; display: inline-flex; }
     .topic-btn .caret svg { width: 18px; height: 18px; }
     .topic-btn .count { display: none !important; }
+    /* Form başlığı (kartın içinde): ikon kutusu · ayraç · başlık ve açıklama */
+    .card-head { display: flex; align-items: center; gap: 16px; margin: 0 0 20px; }
+    .head-ico { flex: none; width: 56px; height: 56px; border-radius: 14px; background: var(--accent-soft); color: var(--accent);
+      display: flex; align-items: center; justify-content: center; }
+    .head-ico svg { width: 28px; height: 28px; }
+    .head-sep { flex: none; width: 1px; align-self: stretch; background: var(--border); }
+    .card-head h2 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -.01em; line-height: 1.2; }
+    .card-head p { margin: 2px 0 0; color: var(--muted); font-size: 14.5px; }
+    /* İnceleme modu ve Yanıt uzunluğu: ikonlu, açıklamalı seçim kartları */
+    .opts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 28px; margin-top: 18px; }
+    .opts-grid fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+    .opt-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; }
+    .opt-card { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 14px; border: 1px solid var(--border);
+      border-radius: 14px; background: var(--field); cursor: pointer; transition: border-color .15s, background-color .15s; min-width: 0; }
+    .opt-card:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); }
+    .opt-card input { position: absolute; opacity: 0; pointer-events: none; }
+    .oc-ico { width: 40px; height: 40px; border-radius: 10px; background: var(--code-bg); color: var(--muted); display: flex;
+      align-items: center; justify-content: center; margin-bottom: 4px; }
+    .oc-ico svg { width: 22px; height: 22px; }
+    .oc-ttl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 16px; font-weight: 700; color: var(--text); }
+    .oc-tag { font-size: 11.5px; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: #22a06b; color: #fff; }
+    .oc-dsc { font-size: 13px; line-height: 1.45; color: var(--muted); }
+    .opt-card:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+    .opt-card:has(input:checked) .oc-ico { background: color-mix(in srgb, var(--accent) 16%, var(--panel)); color: var(--accent); }
+    .opt-card:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
     .opts-row { display: flex; align-items: flex-start; gap: 28px; flex-wrap: wrap; margin-top: 16px; }
     .opts-row fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
     .opts-row .vsep { width: 1px; align-self: stretch; margin-top: 30px; background: var(--border); }
@@ -450,6 +475,49 @@
     button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
     .card #catalog, .card #usage { margin-top: 14px; }
 
+    /* Yükleme kartı: "Yanıtını hazırlıyorum..." */
+    #steps .ld { display: none; }
+    #steps.running .ld { display: block; }
+    #steps.running .progress { display: none; }
+    #steps.running .ld + details { margin-top: 14px; }
+    .ld-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+    .ld-head h2 { margin: 0; font-size: 22px; font-weight: 700; }
+    .mode-pill { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12.5px;
+      font-weight: 600; background: var(--pill-bg); color: var(--pill-text); vertical-align: middle; }
+    .ans-head h2 .mode-pill { margin-left: 12px; }
+    :root { --pill-bg: #ece9fb; --pill-text: #5b4bc4; }
+    @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --pill-bg: #2c2750; --pill-text: #c4bbff; } }
+    :root[data-theme="dark"] { --pill-bg: #2c2750; --pill-text: #c4bbff; }
+    .ld-stage { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      min-height: 240px; padding: 28px 16px; border-radius: 16px;
+      background: radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%), var(--panel); }
+    .ld-waves { position: absolute; left: -10%; right: -10%; width: 120%; top: 18px; height: 140px; fill: none; stroke: var(--accent);
+      stroke-width: 1.2; opacity: .18; animation: ld-drift 9s ease-in-out infinite alternate; }
+    .ld-waves path + path { opacity: .6; }
+    .ld-stars { position: relative; width: 96px; height: 80px; margin-bottom: 18px; color: var(--accent); }
+    .ld-stars svg { position: absolute; fill: currentColor; }
+    .ld-stars .s1 { width: 58px; height: 58px; left: 8px; top: 14px; animation: ld-pulse 2.4s ease-in-out infinite; }
+    .ld-stars .s2 { width: 22px; height: 22px; left: 62px; top: 2px; animation: ld-twinkle 2.4s ease-in-out infinite .4s; }
+    .ld-stars .s3 { width: 15px; height: 15px; left: 70px; top: 52px; animation: ld-twinkle 2.4s ease-in-out infinite 1.1s; }
+    .ld-title { position: relative; font-size: 20px; font-weight: 700; color: var(--text); }
+    .ld-status { position: relative; margin-top: 6px; font-size: 14.5px; color: var(--muted); min-height: 1.5em; }
+    .ld-status.swap { animation: ld-fade .5s ease; }
+    #steps.running.has-draft .ld-stage { flex-direction: row; min-height: 0; padding: 12px 16px; gap: 12px; justify-content: flex-start; }
+    #steps.running.has-draft .ld-waves, #steps.running.has-draft .ld-head { display: none; }
+    #steps.running.has-draft .ld-stars { width: 32px; height: 28px; margin: 0; }
+    #steps.running.has-draft .ld-stars .s1 { width: 22px; height: 22px; left: 0; top: 5px; }
+    #steps.running.has-draft .ld-stars .s2 { width: 9px; height: 9px; left: 20px; top: 0; }
+    #steps.running.has-draft .ld-stars .s3 { display: none; }
+    #steps.running.has-draft .ld-title { font-size: 15px; }
+    #steps.running.has-draft .ld-status { margin: 0; }
+    @keyframes ld-pulse { 0%, 100% { transform: scale(1) rotate(0); } 50% { transform: scale(1.12) rotate(8deg); } }
+    @keyframes ld-twinkle { 0%, 100% { opacity: .35; transform: scale(.7); } 50% { opacity: 1; transform: scale(1.1); } }
+    @keyframes ld-drift { from { transform: translateX(-4%); } to { transform: translateX(4%); } }
+    @keyframes ld-fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+    @media (prefers-reduced-motion: reduce) {
+      .ld-stars svg, .ld-waves, .ld-status.swap { animation: none !important; }
+    }
+
     /* İnceleme adımları ve cevap kartı */
     #steps { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 12px 16px; box-shadow: var(--shadow); }
     .answer-stack { margin-top: 20px; }
@@ -461,7 +529,7 @@
     .answer-stack > #approve:not(.panel), .answer-stack:not(:has(> #answer.panel)) > #approve { margin-top: 12px; }
     .ans-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
       padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--border); }
-    .ans-head h2 { display: flex; align-items: center; gap: 12px; margin: 0 !important; font-size: 21px !important; font-weight: 700; }
+    .ans-head h2 { display: flex; align-items: center; margin: 0 !important; font-size: 22px !important; font-weight: 700; }
     .ans-head h2 svg { width: 30px; height: 30px; color: var(--accent); }
     .ans-stats { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; font-size: 14px; color: var(--text); }
     .ans-stats:empty { display: none; }
@@ -494,6 +562,7 @@
     .approve-foot .btn-lg { min-width: 220px; height: 46px; font-size: 16px; }
     .match-banner, .catalog-header { font-size: 13.5px; }
 
+    @media (max-width: 1000px) { .opts-grid { grid-template-columns: 1fr; } }
     @media (max-width: 1100px) { .form-grid { grid-template-columns: 1fr 1fr; } .form-grid .fld.topic-fld { grid-column: 1 / -1; } }
     @media (max-width: 860px) {
       .app-shell { grid-template-columns: 1fr; }
@@ -510,6 +579,9 @@
       .form-grid { grid-template-columns: 1fr; }
       .seg-opt { flex: 1; } .seg-opt span, .seg.joined .seg-opt span { min-width: 0; }
       .opts-row fieldset { width: 100%; }
+      .opts-grid { grid-template-columns: 1fr; }
+      .card-head h2 { font-size: 22px; }
+      .head-ico { width: 48px; height: 48px; }
       .ask-bar .btns, .approve-foot .btns { width: 100%; } .btn-lg { flex: 1; min-width: 0; }
       .card { padding: 16px; }
     }
@@ -564,18 +636,15 @@
   </nav>
 </aside>
 <main>
-  <div class="page-title">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="3"/><path d="M8 17v4l4-4M8 10.5h.01M12 10.5h.01M16 10.5h.01"/></svg>
-    <h2>Soru Sor</h2>
-  </div>
-
-  <div class="card">
+  <div class="card ask-card">
+    <div class="card-head">
+      <span class="head-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 3.5c.4 3.7 2.8 6.1 6.5 6.5-3.7.4-6.1 2.8-6.5 6.5-.4-3.7-2.8-6.1-6.5-6.5 3.7-.4 6.1-2.8 6.5-6.5z"/><path d="M17.5 13c.2 1.9 1.4 3.1 3.3 3.3-1.9.2-3.1 1.4-3.3 3.3-.2-1.9-1.4-3.1-3.3-3.3 1.9-.2 3.1-1.4 3.3-3.3z"/></svg></span>
+      <span class="head-sep" aria-hidden="true"></span>
+      <div><h2>Soru Sor</h2><p>Promena hakkında merak ettiğin soruları sor, yanıt al.</p></div>
+    </div>
     <div class="form-grid">
       <label class="fld"><span class="fl">Süreç tipi<i class="req" aria-hidden="true">*</i></span>
-        <span class="select-ico">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></svg>
-          <select id="family"></select>
-        </span>
+        <select id="family"></select>
       </label>
       <label class="fld"><span class="fl">İhale tipi<i class="req" aria-hidden="true">*</i></span>
         <select id="scope"></select>
@@ -593,17 +662,16 @@
       </div>
     </div>
     <div id="topicSuggest" class="topic-suggest" hidden aria-live="polite" style="margin-top:10px"></div>
-    <div class="opts-row">
+    <div class="opts-grid">
       <fieldset>
         <legend class="fl">İnceleme modu<i class="req" aria-hidden="true">*</i>
           <span class="info" id="modeInfo" tabindex="0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></span></legend>
-        <div class="seg" id="modes" role="radiogroup" aria-label="İnceleme modu"></div>
+        <div class="opt-cards" id="modes" role="radiogroup" aria-label="İnceleme modu"></div>
       </fieldset>
-      <span class="vsep" aria-hidden="true"></span>
       <!-- Yanıt uzunluğu: Kısa · Detaylı. Sistem soruya göre birini seçer, analist değiştirebilir. -->
       <fieldset>
         <legend class="fl">Yanıt uzunluğu<i class="req" aria-hidden="true">*</i></legend>
-        <div class="seg joined" id="lengths" role="radiogroup" aria-label="Yanıt uzunluğu"></div>
+        <div class="opt-cards" id="lengths" role="radiogroup" aria-label="Yanıt uzunluğu"></div>
         <div class="seg-hint" id="lengthHint" aria-live="polite"></div>
       </fieldset>
     </div>
@@ -905,25 +973,30 @@
           '<path d="M14.5 3A2.5 2.5 0 0 1 17 5.5v.3A3 3 0 0 1 19.5 9a3 3 0 0 1-.7 1.9A3.5 3.5 0 0 1 18 17a3 3 0 0 1-3 3 3 3 0 0 1-3-2"/>' +
           '<path d="M9 9h.01M9 13h.01M15 9h.01M15 13h.01"/>',
     auto: '<path d="M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 14l.8 2.2 2.2.8-2.2.8L19 20l-.8-2.2L16 17l2.2-.8z"/>',
-    short: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.5A8 8 0 1 1 21 12z"/><path d="M9 12h6"/>',
+    short: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
     long: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 12h6M10 16h6"/>',
   };
-  function choiceCard({ name, value, title, tooltip, checked, icon }) {
+  // Seçim kartı: ikon kutusu, başlık (isteğe bağlı etiket) ve açıklama.
+  function choiceCard({ name, value, title, desc, tag, tooltip, checked, icon }) {
     const label = document.createElement("label");
-    label.className = "seg-opt";
+    label.className = "opt-card";
     if (tooltip) label.title = tooltip;
     label.innerHTML =
       `<input type="radio" name="${name}" value="${escapeHtml(value)}"${checked ? " checked" : ""}>` +
-      `<span>${icon ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[icon] || ""}</svg>` : ""}` +
-      `${escapeHtml(title)}</span>`;
+      `<span class="oc-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[icon] || ""}</svg></span>` +
+      `<span class="oc-ttl">${escapeHtml(title)}${tag ? `<span class="oc-tag">${escapeHtml(tag)}</span>` : ""}</span>` +
+      `<span class="oc-dsc">${escapeHtml(desc || "")}</span>`;
     return label;
   }
 
   // ---- Cevap uzunluğu (Otomatik / Kısa / Detaylı) ----
   const lengthsEl = document.getElementById("lengths");
   for (const c of [
-    { value: "short", title: "Kısa", tooltip: "Net cevap (Evet / Hayır / Ayara bağlı) ve 2-3 cümlelik gerekçe." },
-    { value: "long", title: "Detaylı", checked: true, tooltip: "Başlıklar, örnek senaryolar ve dikkat edilecek noktalarla tam açıklama." },
+    { value: "short", title: "Kısa", icon: "short", desc: "Sorunuza hızlı ve öz bir yanıt verir.",
+      tooltip: "Net cevap (Evet / Hayır / Ayara bağlı) ve 2-3 cümlelik gerekçe." },
+    { value: "long", title: "Detaylı", icon: "long", checked: true,
+      desc: "Sorunuza daha kapsamlı yanıt verir. İş kuralı, istisnalar ve önemli detayları birlikte sunar.",
+      tooltip: "Başlıklar, örnek senaryolar ve dikkat edilecek noktalarla tam açıklama." },
   ]) lengthsEl.appendChild(choiceCard({ name: "length", ...c }));
   // Soru yazılırken sistem cevap biçimini kendisi seçer: evet/hayır sorusu → Kısa, diğerleri → Detaylı (sunucu
   // kurallarla belirler, model kullanılmaz). Analist kartlardan birine tıklarsa o soru için seçim onundur ve otomatik
@@ -976,14 +1049,14 @@
     const selected = list.find((m) => m.id === saved) || list.find((m) => m.isDefault) || list[0];
     // Analiste sade açıklama; teknik ayrıntı (düşünme seviyesi, tur sayısı) kartın ipucunda.
     const MODE_TEXT = {
-      fast: "Basit sorulara kısa sürede cevap almak için kullanılır. Ek doğrulama yapılmaz.",
+      fast: "Basit sorulara kısa sürede cevap almak için kullanılır. Ek AI doğrulaması yapılmaz.",
       balanced: "Günlük ürün soruları ve iş kurallarını incelemek için kullanılır. Ek doğrulama yapılır.",
       deep: "Karmaşık iş kuralları ve birden fazla koşul içeren sorular için kullanılır. Daha kapsamlı kod incelemesi ve ek doğrulama yapılır.",
     };
     document.getElementById("modeInfo").title = list.map((m) => `${m.label}: ${MODE_TEXT[m.id] || m.description}`).join("\n");
     for (const m of list) {
       const label = choiceCard({ name: "mode", value: m.id, title: m.label, icon: ICONS[m.id] ? m.id : "balanced",
-        tooltip: MODE_TEXT[m.id] || m.description, checked: m.id === selected.id });
+        desc: MODE_TEXT[m.id] || m.description, tag: m.isDefault ? "Önerilen" : "", checked: m.id === selected.id });
       label.querySelector("input").addEventListener("change", (e) => {
         try { localStorage.setItem("kodAnalistMode", e.target.value); } catch { /* yok say */ }
         showModeDesc();
@@ -1378,7 +1451,7 @@
       ? '<div class="catalog-header"><span class="badge edited">Düzenlendi</span> Bu cevabı siz düzenlediniz; kaydederseniz katalogda düzenlenmiş hali görünür, modelin ilk metni de saklanır.</div>'
       : "";
     answerEl.className = "panel";
-    answerEl.innerHTML = answerHead(`Cevap (${modeTag(run.answerVerified)})`, run.answerVerified ? "balanced" : "fast", run.usageText) +
+    answerEl.innerHTML = answerHead(modeTag(run.answerVerified), run.usageText) +
       edited + renderAnswer(text, note);
     lastAsk = { question: run.question, scopeId: run.scopeId, topicIds: run.topicIds, answer: text,
                 mode: run.modeId, verified: run.answerVerified,
@@ -1534,9 +1607,10 @@
       `<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><div><strong>${escapeHtml(title)}</strong><p>${escapeHtml(text)}</p></div></div>`;
   }
   // Cevap kartının başlığı: mod ikonu ve adı; sağda yanıt süresi ve harcanan token (kullanım bilgisi gelince dolar).
-  function answerHead(title, icon, usageText) {
-    return `<div class="ans-head"><h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[icon] || ""}</svg>` +
-      `${escapeHtml(title)}</h2><div class="ans-stats" id="ansStats">${usageStats(usageText)}</div></div>`;
+  // Cevap kartının başlığı: "Cevap" ve mod etiketi; sağda yanıt süresi ve harcanan token (kullanım bilgisi gelince dolar).
+  function answerHead(pill, usageText) {
+    return `<div class="ans-head"><h2>Cevap<span class="mode-pill">${escapeHtml(pill)}</span></h2>` +
+      `<div class="ans-stats" id="ansStats">${usageStats(usageText)}</div></div>`;
   }
   function usageStats(text) {
     let data;
@@ -1732,17 +1806,21 @@
   // İnceleme görünümünü sıfırlar (yeni inceleme veya olayları yeniden oynatmadan önce).
   function resetRunView(run) {
     // Adımlar varsayılan olarak kapalı; özet satırında adım sayısı ve son adım, altında yükleme çubuğu görünür.
-    stepsEl.innerHTML = '<details><summary><span class="ttl">İnceleme adımları</span><span class="cnt"></span>' +
+    // İnceleme sürerken üstte "Yanıtını hazırlıyorum..." kartı (ışıltı animasyonu ve o anki aşama) görünür; taslak
+    // gelince küçülür, inceleme bitince kaybolur ve yalnızca kapalı "İnceleme adımları" satırı kalır.
+    stepsEl.innerHTML = loaderHtml(run) +
+      '<details><summary><span class="ttl">İnceleme adımları</span><span class="cnt"></span>' +
       '<span class="cur"></span></summary></details>' +
       '<div class="progress" role="progressbar" aria-label="İnceleme devam ediyor"><span></span></div>';
     stepsEl.classList.add("running");
+    stepsEl.classList.remove("has-draft");
     answerEl.className = "";
     answerEl.innerHTML = "";
     approveEl.innerHTML = "";
     usageEl.innerHTML = "";
     clearNotice();
     lastAsk = null;
-    Object.assign(run, { stepCount: 0, usageText: "", verifiedRun: true, hasAnswer: false, final: false, failed: false,
+    Object.assign(run, { stepCount: 0, usageText: "", verifiedRun: true, hasAnswer: false, final: false, failed: false, verifying: false,
       stepsBox: stepsEl.querySelector("details"), stepList: null });
   }
 
@@ -1766,6 +1844,31 @@
   }
 
   // Kapalı adımlar kutusunun özet satırı: adım sayısı ve en son adım / aşama.
+  // ---- Yükleme kartı ----
+  const STAR = "M12 1.5c.7 6 4.5 9.8 10.5 10.5-6 .7-9.8 4.5-10.5 10.5-.7-6-4.5-9.8-10.5-10.5 6-.7 9.8-4.5 10.5-10.5z";
+  function loaderHtml(run) {
+    return `<div class="ld"><div class="ld-head"><h2>Cevap</h2><span class="mode-pill">${escapeHtml((run.modeLabel || "Dengeli") + " mod")}</span></div>` +
+      `<div class="ld-stage">` +
+        `<svg class="ld-waves" viewBox="0 0 600 160" preserveAspectRatio="none" aria-hidden="true">` +
+          `<path d="M0 110 C120 70 240 150 360 105 S540 60 600 90"/><path d="M0 130 C140 95 260 160 380 125 S540 90 600 115"/></svg>` +
+        `<div class="ld-stars" aria-hidden="true">` +
+          `<svg class="s1" viewBox="0 0 24 24"><path d="${STAR}"/></svg>` +
+          `<svg class="s2" viewBox="0 0 24 24"><path d="${STAR}"/></svg>` +
+          `<svg class="s3" viewBox="0 0 24 24"><path d="${STAR}"/></svg></div>` +
+        `<div class="ld-title">Yanıtını hazırlıyorum...</div>` +
+        `<div class="ld-status" role="status">Soru analiz ediliyor...</div>` +
+      `</div></div>`;
+  }
+  // Aşama metni incelemenin gerçek ilerleyişine göre: başlangıç → kod okuma → doğrulama.
+  function setLoaderStatus(text) {
+    const el = stepsEl.querySelector(".ld-status");
+    if (!el || el.textContent === text) return;
+    el.textContent = text;
+    el.classList.remove("swap");
+    void el.offsetWidth;   // animasyonu yeniden başlat
+    el.classList.add("swap");
+  }
+
   function updateStepsSummary(run, text) {
     const cnt = stepsEl.querySelector("summary .cnt"), cur = stepsEl.querySelector("summary .cur");
     if (cnt) cnt.textContent = run.stepCount ? `${run.stepCount} adım` : "";
@@ -1814,6 +1917,7 @@
       run.stepList.appendChild(li);
       run.stepCount++;
       updateStepsSummary(run, evt.Text);
+      if (!run.verifying) setLoaderStatus("İlgili kaynaklar taranıyor...");
     } else if (evt.Type === "phase") {
       const div = document.createElement("div");
       div.className = "phase";
@@ -1823,10 +1927,12 @@
       run.stepsBox.appendChild(run.stepList);
       updateStepsSummary(run, evt.Text);
       setRunStatus(run, true, evt.Text + "…");
+      if (/^2\.|doğrula/i.test(evt.Text)) { run.verifying = true; setLoaderStatus("Bilgiler doğrulanıyor..."); }
     } else if (evt.Type === "draft") {
       // Doğrulama sürerken taslağı göster; onay formu yalnızca son halde çıkar.
       answerEl.className = "panel";
-      answerEl.innerHTML = answerHead("Cevap (taslak)", "balanced", "") +
+      stepsEl.classList.add("has-draft");
+      answerEl.innerHTML = answerHead(`${run.modeLabel || "Dengeli"} mod`, "") +
         '<div class="catalog-header"><span class="badge stale">Taslak — doğrulanıyor</span> ' +
         'Bu cevap henüz koda karşı doğrulanmadı; son hali kısa süre içinde burada yerini alacak.</div>' +
         renderAnswer(evt.Text);
