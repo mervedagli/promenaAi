@@ -285,6 +285,19 @@ public sealed class TopicDefinition
     /// </summary>
     public string? SymbolPattern { get; set; }
 
+    /// <summary>
+    /// Kavram konusunda, seçili tipin dosyalarına ek olarak aranacak dosyalar ("repo/dosya/yolu" üzerinde düzenli ifade).
+    /// Kavram başka süreç türünün kodunda işleniyorsa kullanılır (ör. RFQ'dan ihaleye dönüştürme ihale controller'larında).
+    /// </summary>
+    public string? ConceptPathPattern { get; set; }
+
+    /// <summary>
+    /// true ise giriş adresleri (<see cref="ActionPattern"/>) seçili tipin sınıflarıyla sınırlanmaz; yalnızca
+    /// <see cref="FocusPathPattern"/> ile süzülür. Tiplere ortak controller'lar için (ör. ProSource.API orta katmanı,
+    /// RFI'dan açılan Hızlı RFQ oluşturma).
+    /// </summary>
+    public bool AnyEndpointType { get; set; }
+
     /// <summary>Kavram konusunda dışarıda bırakılacak metotlar ("Sinif.Metot" üzerinde düzenli ifade). Boşsa log / test / mock metotları.</summary>
     public string? ExcludePattern { get; set; }
 

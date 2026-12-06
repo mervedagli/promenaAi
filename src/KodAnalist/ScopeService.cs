@@ -195,7 +195,7 @@ public sealed class ScopeService(
                 entryTargets.AddRange(map.Endpoints
                     .Where(e => methodsById.TryGetValue(e.MethodId, out var m)
                                 && actionRegex.IsMatch(m.Name)
-                                && (endpointTypeRegex == null || endpointTypeRegex.IsMatch(m.Type))
+                                && (topic.AnyEndpointType || endpointTypeRegex == null || endpointTypeRegex.IsMatch(m.Type))
                                 && e.Route.StartsWith("/api/", StringComparison.OrdinalIgnoreCase)
                                 && (focusRegex == null || topic.EntryTypePattern != null || focusRegex.IsMatch($"{m.Repo}/{m.File}")))
                     .Select(e => new EntryTarget(e.Route, $"{e.HttpMethod} {e.Route}")));

@@ -288,11 +288,14 @@ public sealed partial class EvidenceBuilder(CodeTools tools, CodeMapService code
         var symbol = new Regex(topic.SymbolPattern!, RegexOptions.Compiled);
         var exclude = new Regex(string.IsNullOrWhiteSpace(topic.ExcludePattern) ? DefaultConceptExclude : topic.ExcludePattern);
         var coreTypes = scope.CoreTypes.ToHashSet(StringComparer.Ordinal);
+        // Seçili tipin dosyaları + (varsa) konunun ek arama yolu.
+        var extraPath = string.IsNullOrWhiteSpace(topic.ConceptPathPattern) ? null : new Regex(topic.ConceptPathPattern);
 
         var hits = new List<(MethodNode M, int Matches, int Lines, double Score, List<int> MatchLines)>();
         foreach (var m in current.Value.Map.Methods)
         {
-            if (!scope.Files.Contains($"{m.Repo}|{m.File}") || exclude.IsMatch($"{m.Type}.{m.Name}")) continue;
+            var inScope = scope.Files.Contains($"{m.Repo}|{m.File}") || (extraPath?.IsMatch($"{m.Repo}/{m.File}") ?? false);
+            if (!inScope || exclude.IsMatch($"{m.Type}.{m.Name}")) continue;
             var lines = tools.ReadLines(m.Repo, m.File);
             if (lines == null) continue;
             var start = Math.Max(1, m.StartLine);
