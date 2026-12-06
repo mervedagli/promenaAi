@@ -19,8 +19,17 @@ public sealed class QuotaOptions
     /// <summary>Kota açık mı. Giriş kapalıysa (kullanıcı bilinmiyorsa) kota uygulanmaz; bkz. <see cref="DevUser"/>.</summary>
     public bool Enabled { get; set; } = true;
 
-    /// <summary>Kişi başı aylık token hakkı (varsayılan). Bir Dengeli soru ≈ 15-65 bin, Hızlı soru ≈ 6-20 bin token.</summary>
+    /// <summary>
+    /// Kişi başı aylık token hakkı (varsayılan). Bir Dengeli soru ≈ 15-65 bin, Hızlı soru ≈ 6-20 bin token.
+    /// Yönetici "Kullanıcılar" sayfasından varsayılanı değiştirirse veritabanındaki değer bunun yerine geçer.
+    /// </summary>
     public long MonthlyTokens { get; set; } = 2_000_000;
+
+    /// <summary>
+    /// "Kullanıcılar" sayfasını açıp hakları değiştirebilecek yöneticilerin e-postaları. Giriş kapalıysa (yerel
+    /// geliştirme) herkes yöneticidir.
+    /// </summary>
+    public List<string> Admins { get; set; } = [];
 
     /// <summary>Kişiye özel hak (e-posta → aylık token). Kullanıcı kaydındaki "monthlyLimit" alanı bundan önceliklidir.</summary>
     public Dictionary<string, long> Overrides { get; set; } = new(StringComparer.OrdinalIgnoreCase);
@@ -46,6 +55,10 @@ public sealed class UserRecord
     /// <summary>Bu kullanıcıya özel aylık hak (boşsa ayardaki varsayılan). Cosmos'ta elle değiştirilebilir.</summary>
     [JsonPropertyName("monthlyLimit")] public long? MonthlyLimit { get; set; }
 
+    /// <summary>Kişiye özel hakkı en son kim, ne zaman değiştirdi (Kullanıcılar sayfası).</summary>
+    [JsonPropertyName("limitChangedBy")] public string? LimitChangedBy { get; set; }
+    [JsonPropertyName("limitChangedAt")] public DateTimeOffset? LimitChangedAt { get; set; }
+
     /// <summary>Ay ("2026-12") → o ayın kullanımı.</summary>
     [JsonPropertyName("months")] public Dictionary<string, MonthUsage> Months { get; set; } = [];
 
@@ -58,8 +71,22 @@ public sealed class MonthUsage
     [JsonPropertyName("questions")] public int Questions { get; set; }
 }
 
-/// <summary>Ekrana ve uç noktalara dönen kota durumu.</summary>
-public sealed record QuotaStatus(bool Enabled, string Month, long Limit, long Used, int Questions, DateTimeOffset ResetsAt)
+/// <summary>
+/// Herkese uygulanan varsayılan hak ("users" kapsayıcısında tek kayıt). Yoksa ayardaki
+/// <see cref="QuotaOptions.MonthlyTokens"/> geçerlidir.
+/// </summary>
+public sealed class QuotaSettingsRecord
+{
+    public const string DocId = "__varsayilan-hak__";
+    [JsonPropertyName("id")] public string Id { get; set; } = DocId;
+    [JsonPropertyName("monthlyTokens")] public long MonthlyTokens { get; set; }
+    [JsonPropertyName("changedBy")] public string? ChangedBy { get; set; }
+    [JsonPropertyName("changedAt")] public DateTimeOffset? ChangedAt { get; set; }
+}
+
+/// <summary>Ekrana ve uç noktalara dönen kota durumu. LimitSource: "user" (kişiye özel), "config" (ayar dosyası) veya "default".</summary>
+public sealed record QuotaStatus(bool Enabled, string Month, long Limit, long Used, int Questions, DateTimeOffset ResetsAt,
+    string LimitSource = "default")
 {
     public long Remaining => Math.Max(0, Limit - Used);
     public bool Exhausted => Enabled && Used >= Limit;
@@ -132,7 +159,79 @@ public sealed class QuotaService(QuotaOptions options, CatalogOptions cosmos, IL
     public async Task<QuotaStatus> GetStatusAsync(string email, CancellationToken ct)
     {
         var user = await ReadAsync(await GetUsersAsync(ct), Key(email), ct);
-        return StatusOf(user, email);
+        return StatusOf(user, email, await GetDefaultLimitAsync(ct));
+    }
+
+    // ---- Yönetim (Kullanıcılar sayfası) ----
+
+    /// <summary>Yönetici mi: giriş kapalıysa herkes, açıksa <see cref="QuotaOptions.Admins"/> listesindekiler.</summary>
+    public bool IsAdmin(HttpContext http, AuthSettings auth)
+    {
+        if (!auth.Enabled) return true;
+        var email = http.User.Identity?.IsAuthenticated == true ? AuthSetup.Email(http.User) : null;
+        return email != null && options.Admins.Any(a => string.Equals(a.Trim(), email, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private long? _defaultCache;
+    private DateTimeOffset _defaultCachedAt;
+
+    /// <summary>Varsayılan aylık hak (veritabanında değiştirildiyse o, değilse ayar). Bir dakika bellekte tutulur.</summary>
+    public async Task<long> GetDefaultLimitAsync(CancellationToken ct)
+    {
+        if (_defaultCache is { } cached && DateTimeOffset.UtcNow - _defaultCachedAt < TimeSpan.FromMinutes(1)) return cached;
+        var settings = await ReadSettingsAsync(await GetUsersAsync(ct), ct);
+        _defaultCache = settings?.MonthlyTokens ?? options.MonthlyTokens;
+        _defaultCachedAt = DateTimeOffset.UtcNow;
+        return _defaultCache.Value;
+    }
+
+    public async Task<QuotaSettingsRecord> GetSettingsAsync(CancellationToken ct) =>
+        await ReadSettingsAsync(await GetUsersAsync(ct), ct) ?? new QuotaSettingsRecord { MonthlyTokens = options.MonthlyTokens };
+
+    public async Task<QuotaSettingsRecord> SetDefaultLimitAsync(long tokens, string changedBy, CancellationToken ct)
+    {
+        var users = await GetUsersAsync(ct);
+        var record = new QuotaSettingsRecord { MonthlyTokens = tokens, ChangedBy = changedBy, ChangedAt = DateTimeOffset.UtcNow };
+        await users.UpsertItemAsync(record, new PartitionKey(record.Id), cancellationToken: ct);
+        _defaultCache = tokens;
+        _defaultCachedAt = DateTimeOffset.UtcNow;
+        logger.LogInformation("Varsayılan aylık hak {Tokens} token yapıldı ({By})", tokens, changedBy);
+        return record;
+    }
+
+    /// <summary>
+    /// Kullanıcılara kişiye özel hak verir (<paramref name="tokens"/> null ise kişiye özel hak kaldırılır, varsayılan
+    /// geçerli olur). Henüz giriş yapmamış bir e-posta için kayıt önceden oluşturulur.
+    /// </summary>
+    public async Task SetUserLimitsAsync(IEnumerable<string> emails, long? tokens, string changedBy, CancellationToken ct)
+    {
+        var users = await GetUsersAsync(ct);
+        foreach (var email in emails.Select(e => e.Trim()).Where(e => e.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var id = Key(email);
+            for (var attempt = 0; ; attempt++)
+            {
+                var now = DateTimeOffset.UtcNow;
+                var user = await ReadAsync(users, id, ct);
+                if (user == null && tokens == null) break;   // kayıt yok, kaldırılacak özel hak da yok
+                user ??= new UserRecord { Id = id, Email = email, FirstSeenAt = now, LastSeenAt = now };
+                user.MonthlyLimit = tokens;
+                user.LimitChangedBy = changedBy;
+                user.LimitChangedAt = now;
+                try
+                {
+                    if (user.ETag == null) await users.CreateItemAsync(user, new PartitionKey(id), cancellationToken: ct);
+                    else await users.ReplaceItemAsync(user, id, new PartitionKey(id), new ItemRequestOptions { IfMatchEtag = user.ETag }, ct);
+                    break;
+                }
+                catch (CosmosException ex) when (attempt < 5 && ex.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.PreconditionFailed)
+                {
+                    // Bu sırada kullanıcı soru sordu (kullanım yazıldı): güncel kaydı okuyup yeniden dene.
+                }
+            }
+        }
+        logger.LogInformation("Kişiye özel hak {Tokens} yapıldı: {Emails} ({By})", tokens?.ToString() ?? "varsayılan",
+            string.Join(", ", emails), changedBy);
     }
 
     /// <summary>Bir incelemenin harcadığı token'ı kullanıcının bu ayına ekler.</summary>
@@ -154,7 +253,7 @@ public sealed class QuotaService(QuotaOptions options, CatalogOptions cosmos, IL
             {
                 if (user.ETag == null) await users.CreateItemAsync(user, new PartitionKey(id), cancellationToken: ct);
                 else await users.ReplaceItemAsync(user, id, new PartitionKey(id), new ItemRequestOptions { IfMatchEtag = user.ETag }, ct);
-                return StatusOf(user, email);
+                return StatusOf(user, email, await GetDefaultLimitAsync(ct));
             }
             catch (CosmosException ex) when (attempt < 5 && ex.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.PreconditionFailed)
             {
@@ -167,10 +266,12 @@ public sealed class QuotaService(QuotaOptions options, CatalogOptions cosmos, IL
     public async Task<List<(UserRecord User, QuotaStatus Status)>> ListAsync(CancellationToken ct)
     {
         var users = await GetUsersAsync(ct);
+        var defaultLimit = await GetDefaultLimitAsync(ct);
         var list = new List<(UserRecord, QuotaStatus)>();
-        using var it = users.GetItemQueryIterator<UserRecord>("SELECT * FROM c");
+        var query = new QueryDefinition("SELECT * FROM c WHERE c.id != @settings").WithParameter("@settings", QuotaSettingsRecord.DocId);
+        using var it = users.GetItemQueryIterator<UserRecord>(query);
         while (it.HasMoreResults)
-            foreach (var u in await it.ReadNextAsync(ct)) list.Add((u, StatusOf(u, u.Email)));
+            foreach (var u in await it.ReadNextAsync(ct)) list.Add((u, StatusOf(u, u.Email, defaultLimit)));
         return list;
     }
 
@@ -233,13 +334,25 @@ public sealed class QuotaService(QuotaOptions options, CatalogOptions cosmos, IL
         catch (JsonException) { return 0; }
     }
 
-    private QuotaStatus StatusOf(UserRecord? user, string email)
+    // Öncelik: kişiye özel hak (sayfadan) > ayar dosyasındaki Overrides > varsayılan (sayfadan veya ayardan).
+    private QuotaStatus StatusOf(UserRecord? user, string email, long defaultLimit)
     {
         var month = CurrentMonth();
         var usage = user?.Months.GetValueOrDefault(month);
-        var limit = user?.MonthlyLimit
-            ?? (options.Overrides.TryGetValue(email, out var o) ? o : options.MonthlyTokens);
-        return new QuotaStatus(true, month, limit, usage?.Tokens ?? 0, usage?.Questions ?? 0, NextReset());
+        var (limit, source) = user?.MonthlyLimit is { } own ? (own, "user")
+            : options.Overrides.TryGetValue(email, out var o) ? (o, "config")
+            : (defaultLimit, "default");
+        return new QuotaStatus(true, month, limit, usage?.Tokens ?? 0, usage?.Questions ?? 0, NextReset(), source);
+    }
+
+    private static async Task<QuotaSettingsRecord?> ReadSettingsAsync(Container users, CancellationToken ct)
+    {
+        try
+        {
+            var r = await users.ReadItemAsync<QuotaSettingsRecord>(QuotaSettingsRecord.DocId, new PartitionKey(QuotaSettingsRecord.DocId), cancellationToken: ct);
+            return r.Resource;
+        }
+        catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.NotFound) { return null; }
     }
 
     private static string Key(string email) => email.Trim().ToLowerInvariant();

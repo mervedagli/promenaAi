@@ -88,7 +88,8 @@ builder.Services.AddSingleton<EvidenceBuilder>();
 builder.Services.AddSingleton<SourceTracker>();
 builder.Services.AddHostedService<CatalogFreshnessSweeper>();
 // Katalog anahtarı ayar dosyasında değil; user-secrets ("Catalog:Key") veya ortam değişkeninden gelir.
-builder.Services.AddSingleton(builder.Configuration.GetSection("Catalog").Get<CatalogOptions>() ?? new CatalogOptions());
+var catalogOptionsForQuota = builder.Configuration.GetSection("Catalog").Get<CatalogOptions>() ?? new CatalogOptions();
+builder.Services.AddSingleton(catalogOptionsForQuota);
 builder.Services.AddSingleton<CatalogService>();
 // Kullanıcı başına aylık token hakkı (giriş yapan kullanıcılar "users" kapsayıcısına kaydedilir).
 builder.Services.AddSingleton(builder.Configuration.GetSection("Quota").Get<QuotaOptions>() ?? new QuotaOptions());
@@ -574,6 +575,91 @@ app.MapGet("/api/quota", async (QuotaService quota, HttpContext http, ILogger<Pr
     }
 });
 
+// ---- Kullanıcılar ve token hakları (yönetici) ----
+// Sayfa herkese açılır ama veriler yalnızca yöneticiye (Quota:Admins; giriş kapalıysa herkes) döner.
+app.MapGet("/users", (IWebHostEnvironment env) =>
+    Results.File(Path.Combine(env.WebRootPath, "users.html"), "text/html; charset=utf-8"));
+
+app.MapGet("/api/admin/access", (QuotaService quota, HttpContext http) =>
+    Results.Json(new { isAdmin = quota.IsAdmin(http, authSettings) }));
+
+string AdminName(HttpContext http) => authSettings.Enabled
+    ? AuthSetup.DisplayName(http.User) ?? AuthSetup.Email(http.User) ?? "bilinmiyor"
+    : "yerel (giriş kapalı)";
+
+const long MaxMonthlyTokens = 1_000_000_000;
+
+async Task<IResult> AdminCall(QuotaService quota, HttpContext http, ILogger logger, Func<Task<IResult>> action)
+{
+    if (!quota.IsAdmin(http, authSettings))
+        return Results.Json(new { error = "Bu sayfa yalnızca yöneticiler içindir." }, statusCode: StatusCodes.Status403Forbidden);
+    if (!catalogOptionsForQuota.IsConfigured)
+        return Results.Json(new { error = "Kullanıcı kayıtları için Cosmos (Catalog:Endpoint) yapılandırılmalı." }, statusCode: 503);
+    try { return await action(); }
+    catch (Exception ex) when (ex is CosmosException or InvalidOperationException or Azure.Identity.AuthenticationFailedException)
+    {
+        logger.LogError(ex, "Kullanıcı kayıtlarına erişilemedi");
+        return Results.Json(new { error = "Kullanıcı kayıtlarına erişilemedi. Ayrıntılar sunucu loglarında." }, statusCode: 502);
+    }
+}
+
+app.MapGet("/api/admin/users", (QuotaService quota, QuotaOptions quotaOptions, HttpContext http, ILogger<Program> logger) =>
+    AdminCall(quota, http, logger, async () =>
+    {
+        var settings = await quota.GetSettingsAsync(http.RequestAborted);
+        var users = await quota.ListAsync(http.RequestAborted);
+        return Results.Json(new
+        {
+            enforced = quotaOptions.Enabled,
+            month = QuotaService.CurrentMonth(),
+            resetsAt = QuotaService.NextReset(),
+            defaultLimit = settings.MonthlyTokens,
+            configDefault = quotaOptions.MonthlyTokens,
+            defaultChangedBy = settings.ChangedBy,
+            defaultChangedAt = settings.ChangedAt,
+            users = users.OrderByDescending(u => u.Status.Used).ThenBy(u => u.User.Email).Select(u => new
+            {
+                email = u.User.Email,
+                name = u.User.Name,
+                firstSeenAt = u.User.FirstSeenAt,
+                lastSeenAt = u.User.LastSeenAt,
+                // Henüz hiç giriş yapmamış (yönetici önceden hak tanımlamış) kullanıcı
+                neverSignedIn = u.User.LastSeenAt == u.User.FirstSeenAt && u.User.Months.Count == 0 && u.User.LimitChangedAt != null,
+                limit = u.Status.Limit,
+                limitSource = u.Status.LimitSource,
+                ownLimit = u.User.MonthlyLimit,
+                used = u.Status.Used,
+                remaining = u.Status.Remaining,
+                questions = u.Status.Questions,
+                limitChangedBy = u.User.LimitChangedBy,
+                limitChangedAt = u.User.LimitChangedAt,
+            }),
+        });
+    }));
+
+app.MapPut("/api/admin/quota/default", (AdminDefaultLimitRequest req, QuotaService quota, HttpContext http, ILogger<Program> logger) =>
+    AdminCall(quota, http, logger, async () =>
+    {
+        if (req.MonthlyTokens is < 0 or > MaxMonthlyTokens)
+            return Results.BadRequest(new { error = $"Hak 0 ile {MaxMonthlyTokens:N0} token arasında olmalı." });
+        var saved = await quota.SetDefaultLimitAsync(req.MonthlyTokens, AdminName(http), http.RequestAborted);
+        return Results.Json(new { defaultLimit = saved.MonthlyTokens, defaultChangedBy = saved.ChangedBy, defaultChangedAt = saved.ChangedAt });
+    }));
+
+app.MapPut("/api/admin/users/limit", (AdminUserLimitRequest req, QuotaService quota, HttpContext http, ILogger<Program> logger) =>
+    AdminCall(quota, http, logger, async () =>
+    {
+        var emails = (req.Emails ?? []).Select(e => e.Trim()).Where(e => e.Length > 0).ToList();
+        if (emails.Count == 0) return Results.BadRequest(new { error = "En az bir kullanıcı seçin." });
+        if (emails.Count > 1000) return Results.BadRequest(new { error = "Tek seferde en fazla 1.000 kullanıcı güncellenebilir." });
+        var invalid = emails.Where(e => e.Length > 254 || e.Count(c => c == '@') != 1 || e.StartsWith('@') || e.EndsWith('@')).ToList();
+        if (invalid.Count > 0) return Results.BadRequest(new { error = $"Geçersiz e-posta: {string.Join(", ", invalid.Take(3))}" });
+        if (req.MonthlyTokens is < 0 or > MaxMonthlyTokens)
+            return Results.BadRequest(new { error = $"Hak 0 ile {MaxMonthlyTokens:N0} token arasında olmalı." });
+        await quota.SetUserLimitsAsync(emails, req.MonthlyTokens, AdminName(http), http.RequestAborted);
+        return Results.Json(new { updated = emails.Count });
+    }));
+
 app.MapDocumentEndpoints(authSettings);
 
 app.Run();
@@ -587,3 +673,9 @@ public sealed record SaveCatalogRequest(string Question, string Answer, string? 
     string? Note = null, string? Mode = null, bool? Verified = null, string? OriginalAnswer = null, string[]? TopicIds = null);
 public sealed record SourcesPreviewRequest(string Answer, string? ScopeId = null);
 public sealed record CatalogMatchRequest(string Question, string? ScopeId = null, string? TopicId = null, string[]? TopicIds = null);
+
+/// <summary>Kullanıcılar sayfası: herkese uygulanan varsayılan aylık hak.</summary>
+record AdminDefaultLimitRequest(long MonthlyTokens);
+
+/// <summary>Kullanıcılar sayfası: seçili kullanıcılara kişiye özel hak (null: kişiye özel hakkı kaldır, varsayılana dön).</summary>
+record AdminUserLimitRequest(List<string>? Emails, long? MonthlyTokens);

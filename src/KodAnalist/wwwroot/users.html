@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kullanıcılar · Promena Rehberi</title>
+  <link rel="icon" type="image/png" href="img/favicon.png">
+  <script>
+    // Tema seçimi tüm sayfalarda ortak (sayfa çizilmeden uygulanır).
+    try {
+      const t = localStorage.getItem("kodAnalistTheme");
+      if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+    } catch { /* sistem teması */ }
+  </script>
+  <link rel="stylesheet" href="shell.css">
+  <style>
+    a { color: var(--accent); }
+    .card + .card, .stats + .card { margin-top: 16px; }
+    .card h3 { margin: 0 0 4px; font-size: 18px; }
+    .card .lead { margin: 0 0 14px; color: var(--muted); font-size: 14px; }
+    .notice { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 16px; padding: 12px 16px; border-radius: 12px;
+      background: var(--accent-soft); font-size: 14px; }
+    .notice[hidden] { display: none; }
+    .notice.err { background: var(--error-bg); color: var(--error); }
+    input, select { font: inherit; color: var(--text); }
+    .tok-input { height: 44px; padding: 0 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--field);
+      font-size: 15px; width: 200px; }
+    .tok-input:focus-visible, .search:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .tok-input.bad { border-color: var(--error); }
+    .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .presets { display: flex; gap: 6px; flex-wrap: wrap; }
+    .chip { height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel); color: var(--text);
+      font: inherit; font-size: 13.5px; cursor: pointer; }
+    .chip:hover { border-color: var(--accent); color: var(--accent); }
+    .chip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+    .preview { margin-top: 8px; font-size: 13.5px; color: var(--muted); min-height: 1.4em; }
+    .preview strong { color: var(--text); }
+    .preview.err { color: var(--error); }
+    .meta { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: 10px;
+      border: 1px solid var(--accent); background: var(--accent); color: var(--accent-text); font: inherit; font-weight: 700; cursor: pointer; }
+    .btn:disabled { opacity: .5; cursor: default; }
+    .btn.outline { background: var(--panel); color: var(--text); border-color: var(--border); }
+    .btn.outline:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+    .btn.sm { height: 34px; padding: 0 12px; font-size: 13.5px; }
+    .btn svg { width: 18px; height: 18px; }
+    .status { font-size: 13.5px; color: var(--muted); }
+    .status.ok { color: var(--ok); }
+    .status.err { color: var(--error); }
+
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-top: 16px; }
+    .stat { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; box-shadow: var(--shadow); }
+    .stat .v { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
+    .stat .k { font-size: 13px; color: var(--muted); }
+    .stat.warn .v { color: var(--warn); }
+
+    .toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .search { flex: 1 1 260px; height: 42px; padding: 0 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--field); }
+    .bulk { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; padding: 10px 14px; border-radius: 12px;
+      background: var(--accent-soft); font-size: 14px; }
+    .bulk[hidden] { display: none; }
+    .bulk strong { color: var(--accent); }
+    .bulk .sp { flex: 1; }
+
+    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 760px; }
+    th, td { padding: 10px 14px; text-align: left; vertical-align: middle; border-top: 1px solid var(--border); }
+    thead th { border-top: 0; background: var(--code-bg); color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; }
+    tbody tr:hover { background: color-mix(in srgb, var(--accent) 4%, transparent); }
+    tbody tr.sel { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+    td.ck, th.ck { width: 40px; padding-right: 0; }
+    input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; }
+    .who strong { display: block; }
+    .who small { color: var(--muted); }
+    .tag { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border);
+      color: var(--muted); white-space: nowrap; }
+    .tag.own { color: var(--accent); border-color: var(--accent); }
+    .tag.cfg { color: var(--warn); border-color: var(--warn); }
+    .use { min-width: 190px; }
+    .bar { height: 6px; border-radius: 999px; background: var(--code-bg); overflow: hidden; margin-bottom: 4px; }
+    .bar span { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+    .bar.low span { background: var(--warn); }
+    .bar.out span { background: var(--error); }
+    .use small { color: var(--muted); font-variant-numeric: tabular-nums; }
+    .lim { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .empty { padding: 28px; text-align: center; color: var(--muted); }
+
+    dialog { width: min(480px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--border); border-radius: 18px; background: var(--panel);
+      color: var(--text); box-shadow: 0 24px 64px rgba(0,0,0,.35); }
+    dialog::backdrop { background: rgba(10, 14, 20, .55); }
+    dialog .dh { padding: 20px 22px 6px; }
+    dialog h3 { margin: 0 0 4px; font-size: 18px; }
+    dialog .sub { margin: 0; color: var(--muted); font-size: 13.5px; word-break: break-word; }
+    dialog .db { padding: 12px 22px; display: flex; flex-direction: column; gap: 12px; }
+    dialog label.opt { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+    dialog label.opt input[type=radio] { margin-top: 4px; accent-color: var(--accent); width: 16px; height: 16px; }
+    dialog .email { height: 44px; padding: 0 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--field); width: 100%; }
+    dialog .df { display: flex; justify-content: flex-end; gap: 10px; padding: 12px 22px 20px; flex-wrap: wrap; align-items: center; }
+    dialog .df .status { margin-right: auto; }
+    #ownBox.dim { opacity: .55; }
+    @media (max-width: 640px) { .tok-input { width: 100%; } }
+  </style>
+</head>
+<body>
+<header class="app-head">
+  <a class="app-brand" href="/">
+    <img src="img/favicon.png" alt="" width="34" height="34">
+    <span class="sep" aria-hidden="true"></span>
+    <h1>Promena rehberi</h1>
+  </a>
+  <div class="acct">
+    <button type="button" class="acct-btn" id="acctBtn" aria-haspopup="true" aria-expanded="false" aria-controls="acctMenu" aria-label="Hesap ve ayarlar">
+      <span class="av" id="acctAvatar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>
+      <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>
+    </button>
+    <div class="acct-menu" id="acctMenu" hidden>
+      <div id="userBox" class="row who" hidden></div>
+      <div class="row" id="quotaRow" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></svg>
+        <span class="grow">Kalan kullanımlarım<small id="quotaReset"></small></span>
+        <span class="quota-pill" id="quotaPill"></span>
+      </div>
+      <label class="row">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        <span class="grow">Karanlık moda geç</span>
+        <span class="switch"><input type="checkbox" id="darkToggle" role="switch"><span></span></span>
+      </label>
+      <a class="row" id="logoutRow" href="/auth/logout" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>
+        <span class="grow">Çıkış yap</span>
+      </a>
+    </div>
+  </div>
+</header>
+<div class="app-shell">
+<aside class="side">
+  <nav aria-label="Sayfalar">
+    <a href="/">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="3"/><path d="M8 17v4l4-4M8 10.5h.01M12 10.5h.01M16 10.5h.01"/></svg>
+      Soru Sor</a>
+    <a href="/rules">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></svg>
+      Kayıtlı Sorular</a>
+    <a href="/docs">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5h6a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2zM22 5h-6a4 4 0 0 0-4 4v11a3 3 0 0 1 3-3h7z"/></svg>
+      Dokümanlar</a>
+    <a href="/users" id="adminNavLink" aria-current="page">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></svg>
+      Kullanıcılar</a>
+  </nav>
+</aside>
+<main>
+  <div class="page-title">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></svg>
+    <h2>Kullanıcılar</h2>
+  </div>
+  <p class="page-sub">Kişi başı aylık token haklarını yönetin. Hak bitince kullanıcı yeni soru soramaz; kayıtlı sorulardaki onaylı cevaplar hak harcamaz.</p>
+
+  <div id="notice" class="notice" hidden role="status"></div>
+
+  <div id="content" hidden>
+    <section class="card" aria-labelledby="defTitle">
+      <h3 id="defTitle">Varsayılan aylık hak</h3>
+      <p class="lead">Kişiye özel hakkı olmayan herkes ve ilk kez giriş yapacak kullanıcılar bu hakkı kullanır.</p>
+      <div class="row">
+        <input id="defInput" class="tok-input" inputmode="numeric" autocomplete="off" aria-label="Varsayılan aylık hak (token)" aria-describedby="defPreview">
+        <div class="presets" data-for="defInput"></div>
+        <button type="button" class="btn" id="defSave">Kaydet</button>
+        <span id="defStatus" class="status" aria-live="polite"></span>
+      </div>
+      <div id="defPreview" class="preview"></div>
+      <div id="defMeta" class="meta"></div>
+    </section>
+
+    <div class="stats" id="stats"></div>
+
+    <section class="card" aria-labelledby="usersTitle">
+      <h3 id="usersTitle">Kullanıcı hakları</h3>
+      <p class="lead" id="usersLead"></p>
+      <div class="toolbar">
+        <input id="search" class="search" type="search" placeholder="Ad veya e-postada ara…" autocomplete="off" aria-label="Kullanıcı ara">
+        <button type="button" class="btn outline" id="addBtn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          Kullanıcı ekle</button>
+      </div>
+      <div class="bulk" id="bulk" hidden>
+        <span><strong id="selCount">0</strong> kullanıcı seçildi</span>
+        <span class="sp"></span>
+        <button type="button" class="btn sm" id="bulkSet">Seçilenlerin hakkını değiştir</button>
+        <button type="button" class="btn sm outline" id="bulkReset">Varsayılana döndür</button>
+        <button type="button" class="btn sm outline" id="bulkClear">Seçimi kaldır</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th class="ck"><input type="checkbox" id="selAll" aria-label="Listedeki tüm kullanıcıları seç"></th>
+            <th>Kullanıcı</th><th>Son giriş</th><th>Bu ay kullanım</th><th>Aylık hak</th><th></th>
+          </tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <!-- Hak düzenleme: tek kullanıcı, seçili kullanıcılar veya yeni kullanıcı -->
+  <dialog id="dlg" aria-labelledby="dlgTitle">
+    <form method="dialog" id="dlgForm">
+      <div class="dh"><h3 id="dlgTitle"></h3><p class="sub" id="dlgSub"></p></div>
+      <div class="db">
+        <input id="dlgEmail" class="email" type="email" placeholder="ornek@promena.net" autocomplete="off" aria-label="E-posta" hidden>
+        <label class="opt"><input type="radio" name="mode" value="default" id="dlgDefault">
+          <span><strong>Varsayılanı kullan</strong><br><small class="status" id="dlgDefaultInfo"></small></span></label>
+        <label class="opt"><input type="radio" name="mode" value="own" id="dlgOwn" checked>
+          <span><strong>Kişiye özel aylık hak</strong></span></label>
+        <div style="padding-left:26px" id="ownBox">
+          <div class="row"><input id="dlgInput" class="tok-input" inputmode="numeric" autocomplete="off" aria-label="Kişiye özel aylık hak (token)"></div>
+          <div class="presets" data-for="dlgInput" style="margin-top:8px"></div>
+          <div id="dlgPreview" class="preview"></div>
+        </div>
+      </div>
+      <div class="df">
+        <span id="dlgStatus" class="status" aria-live="polite"></span>
+        <button type="submit" value="cancel" class="btn outline" formnovalidate>Vazgeç</button>
+        <button type="button" class="btn" id="dlgSave">Kaydet</button>
+      </div>
+    </form>
+  </dialog>
+</main>
+</div>
+
+<script src="shell.js"></script>
+<script>
+  // Oturum süresi dolarsa giriş ekranına dön.
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = async (...args) => { const r = await nativeFetch(...args); if (r.status === 401) location.href = "/login"; return r; };
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => { const d = document.createElement("div"); d.textContent = s ?? ""; return d.innerHTML; };
+  const nf = (n) => Number(n).toLocaleString("tr-TR");
+  // Kısa gösterim: 2 Mn, 500 B
+  const short = (n) => n >= 1e6 ? (n / 1e6).toLocaleString("tr-TR", { maximumFractionDigits: 2 }) + " Mn"
+    : n >= 1e3 ? (n / 1e3).toLocaleString("tr-TR", { maximumFractionDigits: 1 }) + " B" : nf(n);
+  const fmtDate = (iso) => iso ? new Date(iso).toLocaleString("tr-TR", { dateStyle: "medium", timeStyle: "short" }) : "—";
+  // Tahmini maliyet (gpt-6.2-sol, Global): sayılan token'ın ≈ %97'si girdi ($2 / Mn), ≈ %3'ü çıktı ($10 / Mn).
+  const USD_PER_MILLION = 2.25;
+  const AVG_BALANCED = 40_000, AVG_FAST = 13_000;   // kayıtlardan: Dengeli ≈ 15-65 bin, Hızlı ≈ 6-20 bin token
+  const PRESETS = [500_000, 1_000_000, 2_000_000, 5_000_000, 10_000_000];
+  const MAX = 1_000_000_000;
+
+  // "2000000", "2.000.000", "2 mn", "1,5 milyon", "500 bin", "500k" → token
+  function parseTokens(text) {
+    const t = String(text).trim().toLocaleLowerCase("tr-TR").replace(/\s+/g, "");
+    if (!t) return null;
+    const m = t.match(/^([\d.,]+)(mn|milyon|m|bin|b|k)?$/);
+    if (!m) return NaN;
+    const unit = m[2] ? (/^(mn|milyon|m)$/.test(m[2]) ? 1e6 : 1e3) : 1;
+    // Birimsiz sayıda nokta binlik ayracıdır (2.000.000); birimli sayıda virgül ondalıktır (1,5 mn).
+    const num = unit === 1 ? Number(m[1].replace(/[.,]/g, "")) : Number(m[1].replace(/\./g, "").replace(",", "."));
+    return Number.isFinite(num) ? Math.round(num * unit) : NaN;
+  }
+  function describe(n) {
+    if (n == null) return { ok: false, html: "" };
+    if (Number.isNaN(n) || n < 0) return { ok: false, err: true, html: "Geçerli bir sayı yazın (ör. 2000000, 2 mn, 500 bin)." };
+    if (n > MAX) return { ok: false, err: true, html: `En fazla ${short(MAX)} token verilebilir.` };
+    if (n === 0) return { ok: true, html: "<strong>0 token</strong> · kullanıcı model ile soru soramaz (yalnızca kayıtlı cevaplar)." };
+    const cost = n / 1e6 * USD_PER_MILLION;
+    return { ok: true, html: `<strong>${nf(n)} token</strong> · ≈ ${nf(Math.floor(n / AVG_BALANCED))} Dengeli veya ≈ ${nf(Math.floor(n / AVG_FAST))} Hızlı soru · ` +
+      `tamamı kullanılırsa ≈ $${cost.toLocaleString("tr-TR", { maximumFractionDigits: 2 })} / ay (tahmini)` };
+  }
+  // Hak alanı: önizleme + hazır değer çipleri
+  function bindTokenInput(input, preview, onChange) {
+    const chips = document.querySelector(`.presets[data-for="${input.id}"]`);
+    chips.innerHTML = PRESETS.map((p) => `<button type="button" class="chip" data-v="${p}">${short(p)}</button>`).join("");
+    const update = () => {
+      const n = parseTokens(input.value), d = describe(n);
+      preview.innerHTML = d.html;
+      preview.classList.toggle("err", !!d.err);
+      input.classList.toggle("bad", !!d.err);
+      for (const c of chips.querySelectorAll(".chip")) c.setAttribute("aria-pressed", String(Number(c.dataset.v) === n));
+      onChange?.(d.ok ? n : null);
+    };
+    chips.addEventListener("click", (e) => {
+      const c = e.target.closest(".chip");
+      if (!c) return;
+      input.value = nf(Number(c.dataset.v));
+      update();
+    });
+    input.addEventListener("input", update);
+    return { set(v) { input.value = v == null ? "" : nf(v); update(); }, value: () => { const n = parseTokens(input.value); return describe(n).ok ? n : null; } };
+  }
+
+  let data = null;
+  const selected = new Set();
+
+  function notice(html, err) { const n = $("notice"); n.innerHTML = html; n.className = "notice" + (err ? " err" : ""); n.hidden = !html; }
+
+  async function load() {
+    let res;
+    try { res = await fetch("/api/admin/users"); } catch { notice("Sunucuya ulaşılamadı.", true); return; }
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) { $("content").hidden = true; notice(esc(body.error || "Kullanıcılar yüklenemedi."), true); return; }
+    data = body;
+    $("content").hidden = false;
+    notice(data.enforced ? "" : "Kota şu an <strong>kapalı</strong> (Quota:Enabled = false): haklar kaydedilir ama uygulanmaz.");
+    def.set(data.defaultLimit);
+    $("defMeta").textContent = data.defaultChangedBy
+      ? `Son değişiklik: ${data.defaultChangedBy}, ${fmtDate(data.defaultChangedAt)}.`
+      : `Ayar dosyasındaki değer kullanılıyor (Quota:MonthlyTokens = ${nf(data.configDefault)}).`;
+    for (const e of [...selected]) if (!data.users.some((u) => u.email === e)) selected.delete(e);
+    render();
+  }
+
+  function render() {
+    const users = data.users;
+    const used = users.reduce((a, u) => a + u.used, 0);
+    const out = users.filter((u) => u.remaining <= 0 && u.limit >= 0 && u.used >= u.limit).length;
+    const reset = new Date(data.resetsAt).toLocaleDateString("tr-TR", { day: "numeric", month: "long" });
+    $("stats").innerHTML =
+      `<div class="stat"><div class="v">${nf(users.length)}</div><div class="k">Kayıtlı kullanıcı</div></div>` +
+      `<div class="stat"><div class="v">${short(used)}</div><div class="k">Bu ay harcanan token · ≈ $${(used / 1e6 * USD_PER_MILLION).toLocaleString("tr-TR", { maximumFractionDigits: 2 })} (tahmini)</div></div>` +
+      `<div class="stat${out ? " warn" : ""}"><div class="v">${nf(out)}</div><div class="k">Hakkı dolan kullanıcı</div></div>` +
+      `<div class="stat"><div class="v">${esc(reset)}</div><div class="k">Hakların yenileneceği tarih</div></div>`;
+    $("usersLead").textContent = "Kullanıcılar ilk girişte otomatik eklenir. Henüz giriş yapmamış birine önceden hak vermek için “Kullanıcı ekle”yi kullanın.";
+
+    const q = $("search").value.trim().toLocaleLowerCase("tr-TR");
+    const list = users.filter((u) => !q || (u.email + " " + (u.name || "")).toLocaleLowerCase("tr-TR").includes(q));
+    $("rows").innerHTML = list.length === 0
+      ? `<tr><td colspan="6" class="empty">${users.length ? "Aramaya uyan kullanıcı yok." : "Henüz kayıtlı kullanıcı yok. Kullanıcılar giriş yaptıkça burada görünür."}</td></tr>`
+      : list.map((u) => {
+        const pct = u.limit > 0 ? Math.min(100, u.used * 100 / u.limit) : 100;
+        const cls = u.used >= u.limit ? " out" : pct >= 90 ? " low" : "";
+        const src = u.limitSource === "user" ? '<span class="tag own">Kişiye özel</span>'
+          : u.limitSource === "config" ? '<span class="tag cfg" title="appsettings.json → Quota:Overrides">Ayar dosyası</span>'
+          : '<span class="tag">Varsayılan</span>';
+        const on = selected.has(u.email);
+        return `<tr class="${on ? "sel" : ""}" data-email="${esc(u.email)}">` +
+          `<td class="ck"><input type="checkbox" data-sel${on ? " checked" : ""} aria-label="${esc(u.email)} seç"></td>` +
+          `<td class="who"><strong>${esc(u.name || u.email)}</strong>${u.name ? `<small>${esc(u.email)}</small>` : ""}` +
+            (u.neverSignedIn ? ' <span class="tag">henüz giriş yapmadı</span>' : "") + `</td>` +
+          `<td>${u.neverSignedIn ? "—" : esc(fmtDate(u.lastSeenAt))}</td>` +
+          `<td class="use"><div class="bar${cls}"><span style="width:${pct}%"></span></div>` +
+            `<small>${short(u.used)} / ${short(u.limit)} · ${nf(u.questions)} soru</small></td>` +
+          `<td><span class="lim">${short(u.limit)}</span> ${src}` +
+            (u.limitChangedBy ? `<div class="meta">${esc(u.limitChangedBy)}, ${esc(fmtDate(u.limitChangedAt))}</div>` : "") + `</td>` +
+          `<td><button type="button" class="btn sm outline" data-edit>Düzenle</button></td></tr>`;
+      }).join("");
+    const visible = list.map((u) => u.email);
+    $("selAll").checked = visible.length > 0 && visible.every((e) => selected.has(e));
+    $("selAll").indeterminate = !$("selAll").checked && visible.some((e) => selected.has(e));
+    $("bulk").hidden = selected.size === 0;
+    $("selCount").textContent = nf(selected.size);
+  }
+
+  $("rows").addEventListener("change", (e) => {
+    const box = e.target.closest("input[data-sel]");
+    if (!box) return;
+    const email = box.closest("tr").dataset.email;
+    box.checked ? selected.add(email) : selected.delete(email);
+    render();
+  });
+  $("rows").addEventListener("click", (e) => {
+    if (!e.target.closest("[data-edit]")) return;
+    const u = data.users.find((x) => x.email === e.target.closest("tr").dataset.email);
+    openEditor({ emails: [u.email], title: u.name || u.email, sub: u.name ? u.email : "", own: u.ownLimit });
+  });
+  $("selAll").addEventListener("change", (e) => {
+    const q = $("search").value.trim().toLocaleLowerCase("tr-TR");
+    for (const u of data.users.filter((u) => !q || (u.email + " " + (u.name || "")).toLocaleLowerCase("tr-TR").includes(q)))
+      e.target.checked ? selected.add(u.email) : selected.delete(u.email);
+    render();
+  });
+  $("search").addEventListener("input", render);
+  $("bulkClear").addEventListener("click", () => { selected.clear(); render(); });
+  $("bulkSet").addEventListener("click", () =>
+    openEditor({ emails: [...selected], title: `${nf(selected.size)} kullanıcının hakkı`, sub: [...selected].slice(0, 4).join(", ") + (selected.size > 4 ? ` ve ${nf(selected.size - 4)} kişi daha` : ""), own: null }));
+  $("bulkReset").addEventListener("click", async () => {
+    if (!confirm(`${nf(selected.size)} kullanıcının kişiye özel hakkı kaldırılacak; varsayılan hak (${short(data.defaultLimit)}) geçerli olacak. Devam edilsin mi?`)) return;
+    await saveLimits([...selected], null, $("bulkReset"));
+  });
+  $("addBtn").addEventListener("click", () => openEditor({ emails: [], title: "Kullanıcı ekle", sub: "Henüz giriş yapmamış birine önceden hak tanımlayın; ilk girişinde bu hak geçerli olur.", own: data.defaultLimit, isNew: true }));
+
+  // ---- Varsayılan hak ----
+  let defValue = null;
+  const def = bindTokenInput($("defInput"), $("defPreview"), (v) => {
+    defValue = v;
+    $("defSave").disabled = v == null || v === data?.defaultLimit;
+  });
+  $("defSave").addEventListener("click", async () => {
+    if (defValue == null) return;
+    const st = $("defStatus");
+    if (!confirm(`Varsayılan aylık hak ${nf(defValue)} token olacak. Kişiye özel hakkı olmayan herkesi etkiler. Devam edilsin mi?`)) return;
+    $("defSave").disabled = true;
+    st.className = "status"; st.textContent = "Kaydediliyor…";
+    try {
+      const res = await fetch("/api/admin/quota/default", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ monthlyTokens: defValue }) });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || res.status);
+      st.className = "status ok"; st.textContent = "Kaydedildi.";
+      await load();
+    } catch (err) { st.className = "status err"; st.textContent = "Kaydedilemedi: " + err.message; $("defSave").disabled = false; }
+  });
+
+  // ---- Düzenleme penceresi ----
+  let editTarget = null;
+  const dlgTok = bindTokenInput($("dlgInput"), $("dlgPreview"));
+  function openEditor(t) {
+    editTarget = t;
+    $("dlgTitle").textContent = t.title;
+    $("dlgSub").textContent = t.sub || "";
+    $("dlgEmail").hidden = !t.isNew;
+    $("dlgEmail").value = "";
+    $("dlgDefaultInfo").textContent = `Şu anki varsayılan: ${nf(data.defaultLimit)} token (${short(data.defaultLimit)})`;
+    $(t.own == null && !t.isNew ? "dlgDefault" : "dlgOwn").checked = true;
+    dlgTok.set(t.own ?? data.defaultLimit);
+    syncMode();
+    $("dlgStatus").textContent = "";
+    $("dlg").showModal();
+    (t.isNew ? $("dlgEmail") : $("dlgInput")).focus();
+  }
+  // "Varsayılanı kullan" seçiliyken hak alanı soluk görünür; alana yazmak veya hazır değer seçmek "Kişiye özel"i seçer.
+  function syncMode() { $("ownBox").classList.toggle("dim", $("dlgDefault").checked); }
+  const pickOwn = () => { $("dlgOwn").checked = true; syncMode(); };
+  $("dlgDefault").addEventListener("change", syncMode);
+  $("dlgOwn").addEventListener("change", syncMode);
+  $("dlgInput").addEventListener("input", pickOwn);
+  $("dlgInput").addEventListener("focus", pickOwn);
+  document.querySelector('.presets[data-for="dlgInput"]').addEventListener("click", pickOwn);
+  $("dlgSave").addEventListener("click", async () => {
+    const st = $("dlgStatus");
+    let emails = editTarget.emails;
+    if (editTarget.isNew) {
+      const e = $("dlgEmail").value.trim();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) { st.className = "status err"; st.textContent = "Geçerli bir e-posta yazın."; $("dlgEmail").focus(); return; }
+      emails = [e];
+    }
+    const own = $("dlgOwn").checked;
+    const v = own ? dlgTok.value() : null;
+    if (own && v == null) { st.className = "status err"; st.textContent = "Geçerli bir hak yazın."; $("dlgInput").focus(); return; }
+    if (emails.length > 1 && !confirm(`${nf(emails.length)} kullanıcının hakkı ${own ? nf(v) + " token" : "varsayılan"} olacak. Devam edilsin mi?`)) return;
+    if (await saveLimits(emails, v, $("dlgSave"), st)) $("dlg").close();
+  });
+  $("dlg").addEventListener("click", (e) => { if (e.target.id === "dlg") $("dlg").close(); });
+
+  async function saveLimits(emails, tokens, btn, st) {
+    btn.disabled = true;
+    if (st) { st.className = "status"; st.textContent = "Kaydediliyor…"; }
+    try {
+      const res = await fetch("/api/admin/users/limit", { method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ emails, monthlyTokens: tokens }) });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || res.status);
+      selected.clear();
+      await load();
+      notice(`${nf(body.updated)} kullanıcının hakkı güncellendi.`);
+      return true;
+    } catch (err) {
+      if (st) { st.className = "status err"; st.textContent = "Kaydedilemedi: " + err.message; }
+      else notice("Kaydedilemedi: " + esc(err.message), true);
+      return false;
+    } finally { btn.disabled = false; }
+  }
+
+  load();
+</script>
+</body>
+</html>

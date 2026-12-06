@@ -63,6 +63,10 @@
     row.title = `Bu ay: ${q.used.toLocaleString("tr-TR")} / ${q.limit.toLocaleString("tr-TR")} token, ${q.questions} soru. ` +
       "Katalogdaki onaylı cevaplar hak harcamaz.";
   };
+  // Yöneticiye "Kullanıcılar" (token hakları) bağlantısı görünür.
+  fetch("/api/admin/access").then((r) => (r.ok ? r.json() : null)).then((a) => {
+    if (a?.isAdmin && $("adminNavLink")) $("adminNavLink").hidden = false;
+  }).catch(() => { });
   window.promenaQuotaReady = window.promenaMe.then(() => fetch("/api/quota"))
     .then((r) => (r.ok ? r.json() : null)).then((q) => { window.promenaSetQuota(q); return window.promenaQuota; })
     .catch(() => null);

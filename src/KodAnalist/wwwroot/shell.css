@@ -82,6 +82,7 @@ body {
 .side a { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 12px; color: var(--text);
   text-decoration: none; font-size: 16px; }
 .side a svg { width: 26px; height: 26px; flex: none; color: var(--text); }
+.side a[hidden] { display: none; }
 .side a:hover { background: var(--code-bg); }
 .side a[aria-current="page"] { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
 .side a[aria-current="page"] svg { color: var(--accent); }
