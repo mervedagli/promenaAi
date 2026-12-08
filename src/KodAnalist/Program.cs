@@ -242,8 +242,12 @@ app.MapGet("/api/catalog/browse", async ([AsParameters] CatalogBrowseQuery query
 });
 
 // Onaylı kurallar sayfası (giriş açıksa girişe tabidir).
-app.MapGet("/rules", (IWebHostEnvironment env) =>
-    Results.File(Path.Combine(env.WebRootPath, "rules.html"), "text/html; charset=utf-8"));
+app.MapGet("/rules", (IWebHostEnvironment env, HttpContext http) =>
+{
+    // Güncelleme sonrası tarayıcı eski sayfayı önbellekten göstermesin (statik dosyalardaki gibi).
+    http.Response.Headers.CacheControl = "no-cache";
+    return Results.File(Path.Combine(env.WebRootPath, "rules.html"), "text/html; charset=utf-8");
+});
 
 app.MapGet("/api/catalog/{scopeId}/{id}", async (string scopeId, string id, CatalogService catalog, SourceTracker tracker,
     ILogger<Program> logger, CancellationToken ct) =>
