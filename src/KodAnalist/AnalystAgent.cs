@@ -107,8 +107,9 @@ public sealed partial class AnalystAgent(
         // 2. Aşama: doğrulama AYNI konuşmanın devamında yapılır. Sistem talimatı, başlangıç paketi, okunan kod ve
         // taslak önbellekten (onda bir fiyatla) okunur; yalnızca doğrulama talimatı ve konuşmada henüz olmayan
         // kod parçaları (ek kanıt paketi) yeni gönderilir.
-        // Analist beklerken taslağı okuyabilsin: doğrulanmış son hal gelince ekranda yerini alır.
-        await emit(new AgentEvent("draft", draft.Text));
+        // Taslak ekranda gösterilmez: analist yalnızca doğrulamadan geçmiş son hali (ya da doğrulama tamamlanamazsa
+        // uyarılı "doğrulanmamış" hali) görür. Bekleme süresince adım listesinde ilerleme bilgisi gösterilir.
+        await emit(new AgentEvent("step", "Taslak cevap hazırlandı; koda karşı doğrulanınca gösterilecek"));
 
         await emit(new AgentEvent("phase", "2. aşama: Cevap koda karşı doğrulanıyor"));
         var pack = evidence.BuildSupplement(draft.Text, scope, seen.ToString());

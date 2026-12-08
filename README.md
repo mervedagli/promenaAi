@@ -79,8 +79,10 @@ Yerelde Visual Studio'da **https** profiliyle çalıştırın (`https://localhos
 - Sayfa yenilenirse son inceleme (süren ya da biten) geri gelir. Biten incelemeler 60 dakika saklanır.
 - Olay gelmezken sunucu 15 saniyede bir boş bir satır gönderir; ağ cihazları ve Azure bağlantıyı "boşta" sayıp kesmez.
 - Hiçbir sayfanın bağlı olmadığı inceleme 5 dakika sonra durdurulur (boşuna model maliyeti oluşmaz).
-- Hata mesajı gelmiş taslağı veya cevabı silmez; ayrı bir uyarı olarak gösterilir. Doğrulama aşaması hata verirse taslak
-  "doğrulanmamış" cevap olarak gösterilir.
+- Doğrulama yapılan modlarda (Dengeli, Derin) cevap, doğrulama bitmeden ekranda gösterilmez; bekleme süresince adım
+  listesi ilerlemeyi gösterir. Doğrulama hata verirse ya da tamamlanamazsa taslak, uyarıyla "doğrulanmamış" cevap olarak
+  gösterilir. Hızlı modda doğrulama olmadığı için cevap doğrudan "doğrulanmamış" olarak gelir.
+- Hata mesajı gelmiş cevabı silmez; ayrı bir uyarı olarak gösterilir.
 - Süren incelemeler bellekte tutulur: sunucu yeniden başlarsa kaybolur (ekran bunu bildirir).
 
 Kopan bir incelemeye bağlanmak için: `GET /api/ask/{id}/stream?after={sıra}`.

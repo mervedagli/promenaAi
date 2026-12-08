@@ -1958,15 +1958,8 @@
       setRunStatus(run, true, evt.Text + "…");
       if (/^2\.|doğrula/i.test(evt.Text)) { run.verifying = true; setLoaderStatus("Bilgiler doğrulanıyor..."); }
     } else if (evt.Type === "draft") {
-      // Doğrulama sürerken taslağı göster; onay formu yalnızca son halde çıkar.
-      answerEl.className = "panel";
-      stepsEl.classList.add("has-draft");
-      answerEl.innerHTML = answerHead(`${run.modeLabel || "Dengeli"} mod`, "") +
-        '<div class="catalog-header"><span class="badge stale">Taslak — doğrulanıyor</span> ' +
-        'Bu cevap henüz koda karşı doğrulanmadı; son hali kısa süre içinde burada yerini alacak.</div>' +
-        renderAnswer(evt.Text);
-      run.hasAnswer = true;
-      closeSteps();
+      // Taslak gösterilmez: cevap yalnızca doğrulama bittikten sonra ekrana gelir. (Sunucu artık bu olayı
+      // göndermiyor; eski sürümden kalmış bir inceleme yeniden yüklenirse yok sayılır.)
     } else if (evt.Type === "answer-unverified") {
       // Doğrulamasız mod (ör. Hızlı) ya da doğrulama tamamlanamadı: cevap uyarıyla gösterilir. Analist kontrol edip
       // onaylarsa kataloğa "doğrulanmamış" işaretiyle kaydedilebilir.
