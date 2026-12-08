@@ -633,7 +633,7 @@
     <a href="/rules" id="rulesNavLink">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></svg>
       Kayıtlı Sorular</a>
-    <a href="/docs">
+    <a href="/docs" id="docsNavLink" hidden>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5h6a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2zM22 5h-6a4 4 0 0 0-4 4v11a3 3 0 0 1 3-3h7z"/></svg>
       Dokümanlar</a>
     <a href="/users" id="adminNavLink" hidden>
@@ -736,6 +736,7 @@
 
 <script src="shell.js"></script>
 <script>
+
   // Oturum süresi dolarsa (401) giriş ekranına dön. Giriş kapalıysa sunucu 401 döndürmez.
   const nativeFetch = window.fetch.bind(window);
   window.fetch = async (...args) => {

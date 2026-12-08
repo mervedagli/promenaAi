@@ -133,6 +133,10 @@ Ayarlar Claude modlarıyla aynıdır; `appsettings.json` → `AnswerModes` için
 yönlendirir. GPT'de `xhigh` / `max` yoktur, bunlar `high` olarak gönderilir. Doküman soruları (Dokümanlar sayfası)
 Claude ile çalışmaya devam eder; bu yüzden `Foundry` ayarları da gerekir.
 
+**Dokümanlar bölümü şu an kapalı.** `appsettings.json` → `Documents:Enabled` varsayılan olarak `false`: menüde
+"Dokümanlar" linki görünmez, `/docs` ana sayfaya yönlenir ve doküman API'leri tanımlanmaz (yalnızca
+`/api/docs/status` açık kalır). Kod yerinde duruyor; açmak için `"Enabled": true` yapmak yeterli.
+
 1. `appsettings.Local.json` içine:
    ```json
    "OpenAI": {

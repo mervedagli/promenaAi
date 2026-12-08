@@ -9,6 +9,12 @@ namespace KodAnalist;
 /// <summary>Analiz dokümanları ayarları ("Documents" bölümü). Cosmos bağlantısı katalogla ortaktır (Catalog:Endpoint / Key).</summary>
 public sealed class DocumentOptions
 {
+    /// <summary>
+    /// Dokümanlar bölümü açık mı. Kapalıyken menüde görünmez, /docs ana sayfaya yönlenir ve doküman API'leri
+    /// (durum bilgisi hariç) hiç tanımlanmaz. Kod yerinde durur; açmak için ayarda true yapmak yeterli.
+    /// </summary>
+    public bool Enabled { get; set; }
+
     /// <summary>Dokümanların saklandığı Cosmos kapsayıcısı (bölümleme anahtarı /docId).</summary>
     public string Container { get; set; } = "documents";
 
