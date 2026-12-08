@@ -246,8 +246,12 @@ app.MapGet("/api/catalog/browse", async ([AsParameters] CatalogBrowseQuery query
 });
 
 // Onaylı kurallar sayfası (giriş açıksa girişe tabidir).
-app.MapGet("/rules", (IWebHostEnvironment env) =>
-    Results.File(Path.Combine(env.WebRootPath, "rules.html"), "text/html; charset=utf-8"));
+app.MapGet("/rules", (IWebHostEnvironment env, HttpContext http) =>
+{
+    // Güncelleme sonrası tarayıcı eski sayfayı önbellekten göstermesin (statik dosyalardaki gibi).
+    http.Response.Headers.CacheControl = "no-cache";
+    return Results.File(Path.Combine(env.WebRootPath, "rules.html"), "text/html; charset=utf-8");
+});
 
 app.MapGet("/api/catalog/{scopeId}/{id}", async (string scopeId, string id, CatalogService catalog, SourceTracker tracker,
     ILogger<Program> logger, CancellationToken ct) =>
@@ -585,8 +589,12 @@ app.MapGet("/api/quota", async (QuotaService quota, HttpContext http, ILogger<Pr
 
 // ---- Kullanıcılar ve token hakları (yönetici) ----
 // Sayfa herkese açılır ama veriler yalnızca yöneticiye (Quota:Admins; giriş kapalıysa herkes) döner.
-app.MapGet("/users", (IWebHostEnvironment env) =>
-    Results.File(Path.Combine(env.WebRootPath, "users.html"), "text/html; charset=utf-8"));
+app.MapGet("/users", (IWebHostEnvironment env, HttpContext http) =>
+{
+    // Güncelleme sonrası tarayıcı eski sayfayı önbellekten göstermesin (statik dosyalardaki gibi).
+    http.Response.Headers.CacheControl = "no-cache";
+    return Results.File(Path.Combine(env.WebRootPath, "users.html"), "text/html; charset=utf-8");
+});
 
 app.MapGet("/api/admin/access", (QuotaService quota, HttpContext http) =>
     Results.Json(new { isAdmin = quota.IsAdmin(http, authSettings) }));
