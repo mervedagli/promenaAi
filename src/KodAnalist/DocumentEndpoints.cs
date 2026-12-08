@@ -6,8 +6,26 @@ namespace KodAnalist;
 public sealed record DocumentAskRequest(List<string> DocIds, string Question, List<DocumentTurn>? History = null);
 
 /// <summary>Analiz dokümanları sayfası (/docs) ve API'leri. Doküman yükleme ve listeleme model kullanmaz.</summary>
-public static class DocumentEndpoints
+public static partial class DocumentEndpoints
 {
+    [System.Text.RegularExpressions.GeneratedRegex(@"[ \t]*<a\b[^>]*\bid=""docsNavLink""[^>]*>.*?</a>\r?\n?",
+        System.Text.RegularExpressions.RegexOptions.Singleline)]
+    private static partial System.Text.RegularExpressions.Regex DocsNavLinkRegex();
+
+    /// <summary>
+    /// Ekran sayfasını (index / rules / users) sunar. Dokümanlar bölümü kapalıysa menüdeki "Dokümanlar" linki
+    /// sunucuda HTML'den çıkarılır: tarayıcı önbelleğine ya da JavaScript'e bağlı kalmadan hiç görünmez.
+    /// Sayfa önbelleğe alınmaz (güncelleme sonrası eski sayfa görünmesin).
+    /// </summary>
+    public static IResult Page(IWebHostEnvironment env, HttpContext http, string file)
+    {
+        http.Response.Headers.CacheControl = "no-cache";
+        var html = File.ReadAllText(Path.Combine(env.WebRootPath, file));
+        if (!http.RequestServices.GetRequiredService<DocumentOptions>().Enabled)
+            html = DocsNavLinkRegex().Replace(html, "");
+        return Results.Content(html, "text/html; charset=utf-8");
+    }
+
     public static void MapDocumentEndpoints(this WebApplication app, AuthSettings auth)
     {
         // Durum bilgisi her zaman açık: ekranlar menüdeki "Dokümanlar" linkini buna göre gösterir.
