@@ -10,19 +10,28 @@ public static class DocumentEndpoints
 {
     public static void MapDocumentEndpoints(this WebApplication app, AuthSettings auth)
     {
+        // Durum bilgisi her zaman açık: ekranlar menüdeki "Dokümanlar" linkini buna göre gösterir.
+        app.MapGet("/api/docs/status", (DocumentStore store, DocumentOptions options) => new
+        {
+            enabled = options.Enabled,
+            configured = store.IsConfigured,
+            maxContextTokens = options.MaxContextTokens,
+            maxUploadMb = options.MaxUploadMb,
+            extensions = DocumentExtractor.SupportedExtensions,
+        });
+
+        // Bölüm kapalıysa sayfa ana sayfaya yönlenir, doküman API'leri tanımlanmaz (Documents:Enabled).
+        if (!app.Services.GetRequiredService<DocumentOptions>().Enabled)
+        {
+            app.MapGet("/docs", () => Results.Redirect("/"));
+            return;
+        }
+
         app.MapGet("/docs", (IWebHostEnvironment env, HttpContext http) =>
         {
             // Güncelleme sonrası eski sayfa görünmesin (statik dosyalardaki gibi).
             http.Response.Headers.CacheControl = "no-cache";
             return Results.File(Path.Combine(env.WebRootPath, "docs.html"), "text/html; charset=utf-8");
-        });
-
-        app.MapGet("/api/docs/status", (DocumentStore store, DocumentOptions options) => new
-        {
-            configured = store.IsConfigured,
-            maxContextTokens = options.MaxContextTokens,
-            maxUploadMb = options.MaxUploadMb,
-            extensions = DocumentExtractor.SupportedExtensions,
         });
 
         app.MapGet("/api/docs", async (string? scope, string? topic, DocumentStore store, HttpContext http,

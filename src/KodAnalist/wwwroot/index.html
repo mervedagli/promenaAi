@@ -420,7 +420,7 @@
       <nav class="top-nav" aria-label="Sayfalar">
         <a href="/" aria-current="page">Soru sor</a>
         <a href="/rules" id="rulesNavLink">Onaylı kurallar</a>
-        <a href="/docs">Dokümanlar</a>
+        <a href="/docs" id="docsNavLink" hidden>Dokümanlar</a>
       </nav>
       <div id="userBox" class="user-box" hidden></div>
       <div class="theme-switch" role="group" aria-label="Tema">
@@ -498,6 +498,11 @@
 </main>
 
 <script>
+  // "Dokümanlar" bölümü ayarla açılıp kapanır (Documents:Enabled); kapalıyken menüde gösterilmez.
+  fetch("/api/docs/status").then((r) => r.ok ? r.json() : null).then((s) => {
+    if (s?.enabled) document.getElementById("docsNavLink").hidden = false;
+  }).catch(() => {});
+
   // Oturum süresi dolarsa (401) giriş ekranına dön. Giriş kapalıysa sunucu 401 döndürmez.
   const nativeFetch = window.fetch.bind(window);
   window.fetch = async (...args) => {

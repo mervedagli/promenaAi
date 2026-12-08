@@ -206,7 +206,7 @@
       <nav class="top-nav" aria-label="Sayfalar">
         <a href="/">Soru sor</a>
         <a href="/rules" aria-current="page">Onaylı kurallar</a>
-        <a href="/docs">Dokümanlar</a>
+        <a href="/docs" id="docsNavLink" hidden>Dokümanlar</a>
       </nav>
       <div id="userBox" class="user-box" hidden></div>
       <div class="theme-switch" role="group" aria-label="Tema">
@@ -274,6 +274,11 @@
 </main>
 
 <script>
+  // "Dokümanlar" bölümü ayarla açılıp kapanır (Documents:Enabled); kapalıyken menüde gösterilmez.
+  fetch("/api/docs/status").then((r) => r.ok ? r.json() : null).then((s) => {
+    if (s?.enabled) document.getElementById("docsNavLink").hidden = false;
+  }).catch(() => {});
+
   // Oturum süresi dolarsa giriş ekranına dön.
   const nativeFetch = window.fetch.bind(window);
   window.fetch = async (...args) => { const r = await nativeFetch(...args); if (r.status === 401) location.href = "/login"; return r; };
