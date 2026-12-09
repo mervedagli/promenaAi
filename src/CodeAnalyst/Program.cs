@@ -134,9 +134,16 @@ if (authSettings.Mode == "ldap" && !app.Services.GetRequiredService<LdapOptions>
 // Giriş, ana sayfa ve statik dosyalardan önce: giriş yapmayan kullanıcı yalnızca giriş ekranını görür.
 app.UsePromenaAuth(authSettings);
 
-// Ana sayfa: Dokümanlar linki ayara göre sunucuda çıkarılır (DocumentEndpoints.Page).
-app.MapGet("/", (IWebHostEnvironment env, HttpContext http) => DocumentEndpoints.Page(env, http, "index.html"));
+// Sayfalar: Dokümanlar linki ayara göre sunucuda çıkarılır (DocumentEndpoints.Page).
+// "/" karşılama (Ana Sayfa), "/sor" soru sorma ekranı. Eski "/?question=..." bağlantıları "/sor"a yönlenir.
+app.MapGet("/", (IWebHostEnvironment env, HttpContext http) => http.Request.QueryString.HasValue
+    ? Results.Redirect("/sor" + http.Request.QueryString.Value)
+    : DocumentEndpoints.Page(env, http, "home.html"));
+app.MapGet("/home.html", (IWebHostEnvironment env, HttpContext http) => DocumentEndpoints.Page(env, http, "home.html"));
+app.MapGet("/sor", (IWebHostEnvironment env, HttpContext http) => DocumentEndpoints.Page(env, http, "index.html"));
 app.MapGet("/index.html", (IWebHostEnvironment env, HttpContext http) => DocumentEndpoints.Page(env, http, "index.html"));
+app.MapGet("/kilavuz", (IWebHostEnvironment env, HttpContext http) => DocumentEndpoints.Page(env, http, "kilavuz.html"));
+app.MapGet("/kilavuz.html", (IWebHostEnvironment env, HttpContext http) => DocumentEndpoints.Page(env, http, "kilavuz.html"));
 app.MapGet("/rules.html", (IWebHostEnvironment env, HttpContext http) => DocumentEndpoints.Page(env, http, "rules.html"));
 app.MapGet("/users.html", (IWebHostEnvironment env, HttpContext http) => DocumentEndpoints.Page(env, http, "users.html"));
 
