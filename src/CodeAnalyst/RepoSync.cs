@@ -52,7 +52,8 @@ public sealed class RepoSyncStatus
 /// (geliştiricinin kendi çalışma klasörüne dokunmaz). Salt okunurdur: hiçbir dala commit atmaz, push yapmaz;
 /// klonlarda push adresi devre dışı bırakılır. Kod değiştiyse kod haritasını yeniden üretir;
 /// harita yenilenince kural kataloğundaki "güncel / kod değişti" durumu da kendiliğinden güncellenir.
-/// Git, bilgisayardaki kayıtlı kimlik bilgilerini (ör. Git Credential Manager) kullanır.
+/// Git, RepoSync:Pat verilmişse onu, verilmemişse bilgisayardaki kayıtlı kimlik bilgilerini
+/// (ör. Git Credential Manager) kullanır.
 /// </summary>
 public sealed partial class RepoSyncService(
     RepoSyncOptions options, List<RepoConfig> repos, CodeMapService codeMap, CodeTools tools,
@@ -207,14 +208,37 @@ public sealed partial class RepoSyncService(
             throw new InvalidOperationException($"İzin verilmeyen git komutu: {args.FirstOrDefault()}. Uygulama repolara yazmaz.");
         if (args[0] == "remote" && !(args.Length >= 3 && args[1] == "set-url" && args[2] == "--push"))
             throw new InvalidOperationException("Yalnızca push adresini devre dışı bırakmak için 'git remote set-url --push' kullanılabilir.");
-        return RunProcessAsync("git", workDir, timeout, ct, args);
+        return RunProcessAsync("git", workDir, timeout, ct, GitAuthEnvironment(), args);
+    }
+
+    /// <summary>
+    /// PAT verilmişse git'e "Authorization: Basic" başlığı olarak ortam değişkeniyle iletilir
+    /// (komut satırında, adreste veya klonun .git/config dosyasında görünmez). Kayıtlı kimlik bilgisi
+    /// yöneticisi devre dışı bırakılır ki sunucuda giriş penceresi açmaya çalışmasın.
+    /// </summary>
+    private Dictionary<string, string>? GitAuthEnvironment()
+    {
+        if (string.IsNullOrWhiteSpace(options.Pat)) return null;
+        var basic = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(":" + options.Pat.Trim()));
+        return new()
+        {
+            ["GIT_CONFIG_COUNT"] = "2",
+            ["GIT_CONFIG_KEY_0"] = "http.extraHeader",
+            ["GIT_CONFIG_VALUE_0"] = "Authorization: Basic " + basic,
+            ["GIT_CONFIG_KEY_1"] = "credential.helper",
+            ["GIT_CONFIG_VALUE_1"] = "",
+        };
     }
 
     /// <summary>Klondan push yapılmasını teknik olarak imkânsız hale getirir (push adresi geçersiz bir değere ayarlanır).</summary>
     private Task DisablePushAsync(string dir, CancellationToken ct) =>
         RunGitAsync(dir, FetchTimeout, ct, "remote", "set-url", "--push", "origin", "PUSH_DEVRE_DISI__CodeAnalyst_repolara_yazmaz");
 
-    private static async Task<string> RunProcessAsync(string file, string? workDir, TimeSpan timeout, CancellationToken ct, params string[] args)
+    private static Task<string> RunProcessAsync(string file, string? workDir, TimeSpan timeout, CancellationToken ct, params string[] args) =>
+        RunProcessAsync(file, workDir, timeout, ct, null, args);
+
+    private static async Task<string> RunProcessAsync(string file, string? workDir, TimeSpan timeout, CancellationToken ct,
+        Dictionary<string, string>? extraEnv, params string[] args)
     {
         var psi = new ProcessStartInfo(file)
         {
@@ -226,6 +250,8 @@ public sealed partial class RepoSyncService(
         foreach (var a in args) psi.ArgumentList.Add(a);
         // Kimlik bilgisi sorulursa beklemeye takılmasın; kayıtlı kimlik bilgisi (Credential Manager) kullanılır.
         psi.Environment["GIT_TERMINAL_PROMPT"] = "0";
+        if (extraEnv != null)
+            foreach (var (k, v) in extraEnv) psi.Environment[k] = v;
 
         using var process = Process.Start(psi) ?? throw new InvalidOperationException($"{file} başlatılamadı.");
         var stdout = process.StandardOutput.ReadToEndAsync(ct);

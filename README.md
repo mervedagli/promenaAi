@@ -234,6 +234,10 @@ hangi dalın hangi commit'inin kullanıldığı ve son kontrol zamanı görünü
   yerel olarak üzerinde çalıştığınız değişiklikleri görmez.
 - Git, bilgisayardaki kayıtlı kimlik bilgisini kullanır (Windows/macOS'ta Git Credential Manager). Bu bilgisayarda
   `git clone` ile Azure DevOps'tan repo çekebiliyorsanız ek ayar gerekmez. Adrese PAT gömmeyin.
+- Sunucuda (IIS, Windows hizmeti) kayıtlı kimlik bilgisi olmadığından **PAT** verin ("Code: Read" yetkisi yeterli):
+  geliştirme bilgisayarında `dotnet user-secrets set "RepoSync:Pat" "<pat>"`, sunucuda `RepoSync__Pat` ortam değişkeni.
+  PAT, git'e yalnızca komut süresince HTTP başlığı olarak verilir; adreste, klonun `.git/config` dosyasında veya
+  loglarda görünmez. PAT'in süresi dolduğunda eşitleme durur; yenisini aynı yere yazmanız yeterli.
 - İlk açılışta klonlama repoların boyutuna göre birkaç dakika sürebilir; bu sırada ekranda "repolar hazırlanıyor" görünür.
 
 Açmak için `appsettings.Local.json` içinde (örnek: `appsettings.Local.example.json`, "SEÇENEK B"):

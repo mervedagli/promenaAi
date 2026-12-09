@@ -42,6 +42,14 @@ public sealed class RepoSyncOptions
 
     /// <summary>CodeMap projesinin klasörü (göreli ise proje klasörüne göre).</summary>
     public string CodeMapToolProject { get; set; } = "../CodeMap";
+
+    /// <summary>
+    /// İsteğe bağlı Azure DevOps kişisel erişim anahtarı (PAT, yalnızca "Code: Read" yetkisi yeterli).
+    /// Sunucuda Git Credential Manager kullanılamadığında gerekir. appsettings'e YAZILMAZ;
+    /// user-secrets ("RepoSync:Pat") veya ortam değişkeni (RepoSync__Pat) ile verilir.
+    /// Adrese gömülmez; git'e yalnızca o komut için HTTP başlığı olarak (ortam değişkeniyle) iletilir.
+    /// </summary>
+    public string? Pat { get; set; }
 }
 
 /// <summary>Microsoft Foundry üzerindeki Claude bağlantı ayarları.</summary>
