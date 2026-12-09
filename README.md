@@ -161,7 +161,8 @@ Claude ile çalışmaya devam eder; bu yüzden `Foundry` ayarları da gerekir.
 
 ### 1. Gerekenler
 
-- **.NET 8 SDK** (`dotnet --version` ile kontrol edin).
+- **.NET 10 SDK** (`dotnet --list-sdks` ile kontrol edin; 10.0.x). Kök klasördeki `global.json` derlemeyi 10.0 SDK'ya sabitler;
+  bilgisayarda daha yeni SDK'lar (ör. 11) kurulu olsa da Visual Studio ve `dotnet` 10.0 ile derler.
 - Üç repo yerel olarak klonlanmış olmalı: `promena_frontend`, `ProSourceCore`, `Sourcing`.
 - Azure'da: Claude modeli dağıtılmış bir **Microsoft Foundry** kaynağı ve (katalog için) bir **Cosmos DB for NoSQL** hesabı.
   Bilgisayarın ağından bu iki kaynağa erişim olmalı (Cosmos'ta "Selected networks" açıksa bu bilgisayarın IP'si eklenmeli).
