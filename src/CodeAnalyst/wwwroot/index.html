@@ -1109,6 +1109,7 @@
       syncEl.innerHTML =
         `<span>Kod: ${repos || "repolar hazırlanıyor…"}</span>` +
         `<span>· son kontrol ${timeAgo(lastCheck)}</span>` +
+        (s.nextRunAt && !s.running ? `<span>· sonraki ${new Date(s.nextRunAt).toLocaleString("tr-TR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}</span>` : "") +
         (s.mapError ? `<span class="err">· ${escapeHtml(s.mapError)}</span>` : "") +
         (s.running ? `<span>· güncelleniyor…</span>` : `<button class="secondary" id="syncNowBtn">Şimdi güncelle</button>`);
       document.getElementById("syncNowBtn")?.addEventListener("click", async () => {

@@ -37,8 +37,15 @@ public sealed class RepoSyncOptions
     /// <summary>Varsayılan dal (repo bazında Repos[i].Branch ile değiştirilebilir).</summary>
     public string Branch { get; set; } = "development";
 
-    /// <summary>Kaç dakikada bir güncelleme kontrolü yapılacağı.</summary>
+    /// <summary>Kaç dakikada bir güncelleme kontrolü yapılacağı (Schedule verilmemişse).</summary>
     public int IntervalMinutes { get; set; } = 15;
+
+    /// <summary>
+    /// Haftalık takvim (ör. "Monday 06:00"): verilirse IntervalMinutes yerine haftada bir, o gün ve saatte
+    /// (sunucunun yerel saatiyle) güncellenir. Uygulama o saatte kapalıysa açıldığında kaçırılan güncelleme yapılır.
+    /// Gün İngilizce (Monday…Sunday) veya Türkçe (Pazartesi…Pazar) yazılabilir.
+    /// </summary>
+    public string? Schedule { get; set; }
 
     /// <summary>CodeMap projesinin klasörü (göreli ise proje klasörüne göre).</summary>
     public string CodeMapToolProject { get; set; } = "../CodeMap";

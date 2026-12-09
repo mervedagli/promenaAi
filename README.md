@@ -243,13 +243,16 @@ hangi dalın hangi commit'inin kullanıldığı ve son kontrol zamanı görünü
 Açmak için `appsettings.Local.json` içinde (örnek: `appsettings.Local.example.json`, "SEÇENEK B"):
 
 ```json
-"RepoSync": { "Enabled": true, "Branch": "development", "IntervalMinutes": 15 },
+"RepoSync": { "Enabled": true, "Branch": "development", "Schedule": "Monday 06:00" },
 "Repos": [
   { "Name": "promena_frontend", "RemoteUrl": "https://dev.azure.com/<kurum>/<proje>/_git/promena_frontend" },
   { "Name": "ProSourceCore",    "RemoteUrl": "https://dev.azure.com/<kurum>/<proje>/_git/ProSourceCore" },
   { "Name": "Sourcing",         "RemoteUrl": "https://dev.azure.com/<kurum>/<proje>/_git/Sourcing" }
 ]
 ```
+- `Schedule: "Monday 06:00"` ile repolar haftada bir, o gün ve saatte (sunucu saatiyle) güncellenir; gün Türkçe de
+  yazılabilir ("Pazartesi 06:00"). Uygulama o saatte kapalıysa açılınca kaçırılan güncelleme yapılır. `Schedule`
+  verilmezse `IntervalMinutes` (varsayılan 15) dakikada bir kontrol edilir. "Şimdi güncelle" her zaman çalışır.
 
 Durumu model çağırmadan görmek için: `GET /api/sync-status`.
 
