@@ -1,6 +1,6 @@
 # Promena Rehberi (pilot)
 
-> Kod içindeki proje adları (`KodAnalist`, `KodHaritasi`) ve klasör adları değişmedi; yalnızca ürünün görünen adı Promena Rehberi'dir.
+> Kod içindeki proje adları (`CodeAnalyst`, `CodeMap`) ve klasör adları değişmedi; yalnızca ürünün görünen adı Promena Rehberi'dir.
 
 Analistlerin iş kurallarıyla ilgili sorularını, üç reponun (promena_frontend, ProSourceCore, Sourcing)
 kaynak kodunu inceleyerek cevaplayan uygulama. Cevaplar Microsoft Foundry üzerindeki Claude modeliyle üretilir;
@@ -116,7 +116,7 @@ büyüklüğüdür. Uygulamada:
   önceki bir okuma veya ek kanıt paketi) kod tekrar gönderilmez; modele "bu kod zaten konuşmada var" notu döner.
 - **Tur sınırları düşürüldü** (Hızlı 6, Dengeli 12) ve modele sorunun başında araç bütçesi söylenir.
 - **Ölçüm:** cevabın altındaki "Okumalar ve turlar" bölümü en büyük araç çıktılarını, engellenen tekrar okumaları ve
-  tur tur gönderilen girdiyi gösterir; aynı bilgiler uygulama loguna da yazılır. `ModelKarsilastirma` aracının
+  tur tur gönderilen girdiyi gösterir; aynı bilgiler uygulama loguna da yazılır. `ModelCompare` aracının
   `cevaplar.md` tablosunda araç çağrısı, araç çıktısı ve engellenen tekrar sütunları vardır.
 
 ## Yalnızca GPT (gpt-modlar dalı)
@@ -146,13 +146,13 @@ Claude ile çalışmaya devam eder; bu yüzden `Foundry` ayarları da gerekir.
    ```
 2. Anahtar (repoya girmez; boş bırakılırsa Microsoft Entra ID kullanılır):
    ```
-   dotnet user-secrets set "OpenAI:ApiKey" "<anahtar>" --project src/KodAnalist
+   dotnet user-secrets set "OpenAI:ApiKey" "<anahtar>" --project src/CodeAnalyst
    ```
 3. Üç modu aynı sorularla ölçmek için, uygulama çalışırken ayrı bir terminalde:
    ```
-   dotnet run --project src/ModelKarsilastirma -- --url http://localhost:5062 --scope aggregated
+   dotnet run --project src/ModelCompare -- --url http://localhost:5062 --scope aggregated
    ```
-   Varsayılan modlar `fast,balanced,deep`; sorular `src/ModelKarsilastirma/sorular.txt` dosyasında. Sonuçlar
+   Varsayılan modlar `fast,balanced,deep`; sorular `src/ModelCompare/sorular.txt` dosyasında. Sonuçlar
    `sonuclar/<tarih>/` klasörüne yazılır (git'e gönderilmez). Maliyet GPT fiyatlarıyla hesaplanır.
 
 `OpenAI` bölümü boşsa uygulama açılmaz ve hangi ayarın eksik olduğunu söyler.
@@ -183,7 +183,7 @@ Repolarınız başka yerdeyse 3. adımdaki dosyada yollarını yazmanız yeterli
 
 ### 3. Makineye özel ayarlar
 
-`src/KodAnalist/appsettings.Local.example.json` dosyasını aynı klasöre **`appsettings.Local.json`** adıyla kopyalayıp doldurun:
+`src/CodeAnalyst/appsettings.Local.example.json` dosyasını aynı klasöre **`appsettings.Local.json`** adıyla kopyalayıp doldurun:
 
 - `Foundry:ResourceName` ve `Foundry:Deployment`
 - `Catalog:Endpoint` (boş bırakılırsa katalog kapalı çalışır)
@@ -198,23 +198,23 @@ Anahtarlar hiçbir dosyaya yazılmaz; .NET user-secrets deposunda (proje klasör
 editörle açıp yapıştırmanız önerilir:
 
 ```bash
-cd src/KodAnalist
+cd src/CodeAnalyst
 dotnet user-secrets set "Foundry:ApiKey" "<yer-tutucu>"
 dotnet user-secrets set "Catalog:Key" "<yer-tutucu>"
 ```
 
 Ardından secrets dosyasını açıp yer tutucuları gerçek anahtarlarla değiştirin
 (macOS/Linux: `~/.microsoft/usersecrets/<UserSecretsId>/secrets.json`,
-Windows: `%APPDATA%\Microsoft\UserSecrets\<UserSecretsId>\secrets.json`; `UserSecretsId` değeri `KodAnalist.csproj` içindedir).
+Windows: `%APPDATA%\Microsoft\UserSecrets\<UserSecretsId>\secrets.json`; `UserSecretsId` değeri `CodeAnalyst.csproj` içindedir).
 
 `Foundry:ApiKey` boş bırakılırsa Microsoft Entra ID (`DefaultAzureCredential`, ör. `az login`) kullanılır.
 
 ### 5. Kod haritasını üretin ve çalıştırın
 
 ```bash
-cd src/KodHaritasi
+cd src/CodeMap
 dotnet run -- build          # ~20 sn; repolar güncellendikçe tekrar çalıştırın
-cd ../KodAnalist
+cd ../CodeAnalyst
 dotnet run
 ```
 
@@ -249,17 +249,17 @@ Açmak için `appsettings.Local.json` içinde (örnek: `appsettings.Local.exampl
 
 Durumu model çağırmadan görmek için: `GET /api/sync-status`.
 
-## Kod haritası (KodHaritasi)
+## Kod haritası (CodeMap)
 
-`src/KodHaritasi`, model kullanmadan (API anahtarı ve token gerektirmeden) üç reponun çağrı haritasını çıkarır:
+`src/CodeMap`, model kullanmadan (API anahtarı ve token gerektirmeden) üç reponun çağrı haritasını çıkarır:
 ekran → BFF adresi → BFF metotları → (HTTP) Sourcing adresi → servis metotları. Ayrıca MediatR
 (`_mediator.Send(new XRequest())` → handler) ve arayüz → uygulayan sınıf bağlantılarını kurar.
 
-Repo listesi `src/KodAnalist/appsettings.json` (ve varsa `appsettings.Local.json`) içindeki `Repos` bölümünden okunur.
+Repo listesi `src/CodeAnalyst/appsettings.json` (ve varsa `appsettings.Local.json`) içindeki `Repos` bölümünden okunur.
 Harita `data/codemap.json` dosyasına yazılır (Git'e gönderilmez; her bilgisayarda yeniden üretilir).
 
 ```bash
-cd src/KodHaritasi
+cd src/CodeMap
 dotnet run -- build                                                    # haritayı üret (~20 sn)
 dotnet run -- trace "/api/AggregatedAuctionSupplier/SendBid" --derinlik 4   # akışı aşağı doğru izle
 dotnet run -- callers "AggregatedAuctionSupplierController.ValidateBidSettings"  # kim çağırıyor (ekrana kadar)
@@ -337,7 +337,7 @@ Hızlı modda üretilip onaylanan cevaplar katalogda **"doğrulanmamış"** olar
 - **Kod değişikliği takibi:** Dayanaklar metot düzeyinde izlenir (içeriğin SHA-256 parmak izi). Dosyanın başka bir yerine
   kod eklenip satırlar kaysa bile kayıt "değişti" görünmez; yalnızca kuralın dayandığı metot gerçekten değişirse
   **"kod değişti"** olarak işaretlenir ve hangi metodun değiştiği gösterilir. Bu kontrol model kullanmaz.
-  Güncel sonuç için kod haritasını (`KodHaritasi build`) repolar güncellendikten sonra yeniden üretin.
+  Güncel sonuç için kod haritasını (`CodeMap build`) repolar güncellendikten sonra yeniden üretin.
 
 ### Onaylı kurallar sayfası (`/rules`)
 
@@ -354,7 +354,7 @@ Model kullanmaz (`GET /api/catalog/browse`, `CatalogBrowse.cs`).
 ### Kurulum
 
 1. Azure Portal'da **Azure Cosmos DB for NoSQL** hesabı oluşturun (pilot için "Serverless" kapasite modu yeterli).
-2. `src/KodAnalist/appsettings.json` → `Catalog:Endpoint` alanına hesabın adresini yazın
+2. `src/CodeAnalyst/appsettings.json` → `Catalog:Endpoint` alanına hesabın adresini yazın
    (ör. `https://hesap-adi.documents.azure.com:443/`).
 3. Kimlik doğrulama (ikisinden biri):
    - **Anahtar:** Portal → Keys → PRIMARY KEY değerini kopyalayıp dosyaya değil user-secrets'a kaydedin:

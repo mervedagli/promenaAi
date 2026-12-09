@@ -7,7 +7,7 @@ obj/
 .vscode/
 .DS_Store
 
-# Üretilen kod haritası: her bilgisayarda "KodHaritasi build" ile yeniden üretilir
+# Üretilen kod haritası: her bilgisayarda "CodeMap build" ile yeniden üretilir
 data/
 
 # Otomatik eşitlemenin (RepoSync) uygulamaya ait repo klonları
