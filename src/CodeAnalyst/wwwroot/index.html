@@ -768,13 +768,13 @@
       </div>
     </form>
   </dialog>
-  <!-- Cevabı düzenle (yalnızca uygula) veya düzenleyip onayla ve kayıtlı sorulara kaydet -->
+  <!-- Cevabı düzenleyip onayla ve kayıtlı sorulara kaydet -->
   <dialog id="editDlg" class="edit-dlg" aria-labelledby="edTitle">
     <div class="ed-head">
       <h3 id="edTitle">Cevabı Düzenle ve Onayla</h3>
       <button type="button" class="ed-close" id="edClose" aria-label="Kapat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>
-    <p class="ed-sub" id="edSub"></p>
+    <p class="ed-sub">Yanıtı dilediğiniz gibi düzenleyebilir ve onaylayıp kayıtlı sorulara ekleyebilirsiniz.</p>
     <div class="ed-box">
       <div class="ed-tools" role="toolbar" aria-label="Biçimlendirme">
         <select id="edBlock" aria-label="Paragraf biçimi">
@@ -796,7 +796,7 @@
     <div class="ed-foot">
       <button type="button" class="revert" id="edRevert" hidden>Modelin ilk metnine dön</button>
       <button type="button" class="btn-lg btn-outline btn-cancel" id="edCancel">İptal</button>
-      <button type="button" class="btn-lg" id="edSave"></button>
+      <button type="button" class="btn-lg" id="edSave"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Onayla ve Kaydet</button>
     </div>
   </dialog>
 </main>
@@ -1551,7 +1551,7 @@
   const editDlg = document.getElementById("editDlg");
   const edArea = document.getElementById("edArea");
   const edNote = document.getElementById("edNote");
-  let edState = null;   // { run, tech, mode: "edit" | "approve", dirty }
+  let edState = null;   // { run, tech, dirty, approvedBy }
 
   const turndown = (() => {
     if (typeof TurndownService === "undefined") return null;
@@ -1587,11 +1587,11 @@
     document.getElementById("edBlock").value = ["h2", "h3"].includes(block) ? block : "p";
   }
 
-  // mode: "edit" → yalnızca cevaba uygular; "approve" → uygular ve kayıtlı sorulara kaydeder.
-  function openEditDialog(mode) {
+  // Cevabı (isteğe bağlı) düzenleyip onaylar ve kayıtlı sorulara kaydeder.
+  function openEditDialog() {
     const run = currentRun;
     if (!run || run.modelAnswer == null) return;
-    if (mode === "approve" && !currentUser && !document.getElementById("approvedBy")?.value.trim()) {
+    if (!currentUser && !document.getElementById("approvedBy")?.value.trim()) {
       document.getElementById("approveStatus").textContent = "Lütfen adınızı yazın.";
       document.getElementById("approvedBy")?.focus();
       return;
@@ -1599,13 +1599,8 @@
     const { analyst, tech } = splitAnswer(run.editedAnswer ?? run.modelAnswer);
     // Giriş kapalıysa onaylayanın adı formdan alınır (cevap kartı yenilenince form da yenilendiği için şimdiden saklanır).
     const approvedBy = currentUser ? (currentUser.name || currentUser.email) : document.getElementById("approvedBy")?.value.trim();
-    edState = { run, tech, mode, dirty: false, approvedBy };
-    document.getElementById("edTitle").textContent = mode === "approve" ? "Cevabı Düzenle ve Onayla" : "Cevabı Düzenle";
-    document.getElementById("edSub").textContent = mode === "approve"
-      ? "Yanıtı dilediğiniz gibi düzenleyebilir ve onaylayıp kayıtlı sorulara ekleyebilirsiniz."
-      : "Yanıtı dilediğiniz gibi düzenleyebilirsiniz. Kayıtlı sorulara eklemek için sonra “Onayla ve Kaydet”i kullanın.";
+    edState = { run, tech, dirty: false, approvedBy };
     const save = document.getElementById("edSave");
-    save.innerHTML = CHECK_ICON + (mode === "approve" ? "Onayla ve Kaydet" : "Uygula");
     save.disabled = false;
     document.getElementById("edCancel").disabled = false;
     document.getElementById("edRevert").hidden = run.editedAnswer == null;
@@ -1670,12 +1665,11 @@
     if (!run) return;
     run.editedAnswer = null;
     showRunAnswer(run);
-    const mode = edState.mode;
-    openEditDialog(mode);
+    openEditDialog();
   });
   document.getElementById("edSave").addEventListener("click", async () => {
     if (!edState) return;
-    const { run, tech, mode, dirty, approvedBy } = edState;
+    const { run, tech, dirty, approvedBy } = edState;
     if (dirty) {
       const text = editorMarkdown();
       if (!text) { edNote.className = "ed-note err"; edNote.textContent = "Cevap boş olamaz."; edArea.focus(); return; }
@@ -1688,8 +1682,6 @@
       run.editedAnswer = full === run.modelAnswer ? null : full;
       showRunAnswer(run);   // cevap kartı ve kaydedilecek metin (lastAsk) güncellenir
     }
-    if (mode === "edit") { closeEditDialog(); answerEl.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
-
     const save = document.getElementById("edSave"), cancel = document.getElementById("edCancel");
     save.disabled = cancel.disabled = true;
     edNote.className = "ed-note";
@@ -1714,16 +1706,12 @@
       <div class="approve-foot">
         <span id="approveStatus" class="hint"></span>
         <div class="btns">
-          <button type="button" class="btn-lg btn-outline" id="editBtn">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
-            Cevabı düzenle</button>
           <button type="button" class="btn-lg" id="approveBtn">
             ${CHECK_ICON}
             Onayla ve Kaydet</button>
         </div>
       </div>`;
-    document.getElementById("approveBtn").addEventListener("click", () => openEditDialog("approve"));
-    document.getElementById("editBtn").addEventListener("click", () => openEditDialog("edit"));
+    document.getElementById("approveBtn").addEventListener("click", openEditDialog);
   }
 
   // Kayıtlı sorulara kaydeder (onay penceresinden çağrılır). Başarıda sunucunun cevabını döndürür, hatada fırlatır.
