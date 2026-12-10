@@ -1605,7 +1605,7 @@
     document.getElementById("edCancel").disabled = false;
     document.getElementById("edRevert").hidden = run.editedAnswer == null;
     edNote.className = "ed-note";
-    edNote.textContent = tech ? "Teknik dayanaklar bölümü değiştirilmez; kod değişikliği takibi onu kullanır." : "";
+    edNote.textContent = "";
     edArea.innerHTML = renderMarkdown(analyst);
     updateEditorCount();
     editDlg.showModal();
