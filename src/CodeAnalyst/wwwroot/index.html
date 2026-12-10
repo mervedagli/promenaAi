@@ -15,6 +15,7 @@
   <!-- Cevap biçimlendirme kütüphaneleri uygulamayla birlikte gelir (internet / CDN erişimi gerekmez). -->
   <script src="lib/marked.min.js"></script>
   <script src="lib/purify.min.js"></script>
+  <script src="lib/turndown.js"></script>
   <link rel="stylesheet" href="shell.css">
   <style>
     * { box-sizing: border-box; }
@@ -228,15 +229,48 @@
     }
     #approve textarea { min-height: 60px; resize: vertical; }
     #approve .approve-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    .editor { border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin: 0 0 12px; background: var(--bg); }
-    .editor-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
-    .editor-head strong { font-size: 14px; }
-    .editor-tabs { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
-    .editor-tabs button { border: 0; border-radius: 0; background: transparent; color: var(--muted); padding: 5px 12px; font-size: 13px; }
-    .editor-tabs button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); font-weight: 600; }
-    #approve .editor textarea#answerEditor { min-height: 360px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13px; line-height: 1.5; }
-    .editor-preview { border: 1px dashed var(--border); border-radius: 8px; padding: 4px 14px; margin-bottom: 8px; max-height: 480px; overflow: auto; }
-    .editor .hint { margin-bottom: 8px; }
+    /* Cevabı düzenle / onayla penceresi: biçimli metin editörü (kayıt markdown olarak tutulur) */
+    dialog.edit-dlg { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 0; border: 1px solid var(--border);
+      border-radius: 18px; background: var(--panel); color: var(--text); box-shadow: 0 24px 64px rgba(0,0,0,.35); }
+    dialog.edit-dlg::backdrop { background: rgba(10, 14, 20, .55); }
+    dialog.edit-dlg[open] { display: flex; flex-direction: column; }
+    .ed-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 22px 24px 0; }
+    .ed-head h3 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
+    .ed-close { flex: none; background: transparent; color: var(--text); border: 0; padding: 4px; border-radius: 8px; cursor: pointer; }
+    .ed-close:hover { background: var(--code-bg); }
+    .ed-close svg { width: 22px; height: 22px; display: block; }
+    .ed-sub { margin: 6px 24px 14px; color: var(--muted); font-size: 15px; }
+    .ed-box { margin: 0 24px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column;
+      min-height: 0; background: var(--field); }
+    .ed-box:focus-within { border-color: var(--accent); }
+    .ed-tools { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; padding: 6px 8px; border-bottom: 1px solid var(--border); background: var(--bg); }
+    .ed-tools select { padding: 4px 8px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 14px; cursor: pointer; margin-right: 8px; }
+    .ed-tools .sep { width: 1px; height: 20px; background: var(--border); margin: 0 6px; }
+    .ed-tools button { background: transparent; color: var(--text); border: 0; border-radius: 6px; width: 32px; height: 32px; padding: 0;
+      display: inline-flex; align-items: center; justify-content: center; cursor: pointer; font-weight: 400; }
+    .ed-tools button:hover { background: var(--code-bg); }
+    .ed-tools button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+    .ed-tools svg { width: 18px; height: 18px; }
+    .ed-area { min-height: 220px; max-height: 50vh; overflow-y: auto; padding: 12px 16px; outline: none; font-size: 15px; line-height: 1.6; }
+    .ed-area > :first-child { margin-top: 0; }
+    .ed-area h2 { font-size: 19px; margin: 14px 0 6px; } .ed-area h3 { font-size: 16px; margin: 12px 0 4px; }
+    .ed-area ul, .ed-area ol { padding-left: 24px; } .ed-area ul li::marker { color: var(--accent); }
+    .ed-area a { color: var(--accent); }
+    .ed-area code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+    .ed-area table { border-collapse: collapse; } .ed-area th, .ed-area td { border: 1px solid var(--border); padding: 4px 8px; }
+    .ed-count { padding: 4px 12px 8px; text-align: right; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .ed-count.over { color: var(--error); font-weight: 700; }
+    .ed-note { margin: 10px 24px 0; font-size: 13px; color: var(--muted); }
+    .ed-note:empty { display: none; }
+    .ed-note.err { color: var(--error); }
+    .ed-foot { display: flex; align-items: center; justify-content: flex-end; gap: 12px; flex-wrap: wrap; padding: 22px 24px; }
+    .ed-foot .revert { margin-right: auto; background: transparent; color: var(--muted); border: 0; padding: 0; font-size: 13px;
+      font-weight: 500; text-decoration: underline; cursor: pointer; }
+    .ed-foot .revert:hover { color: var(--text); }
+    .ed-foot .btn-lg { min-width: 0; height: 46px; padding: 0 24px; font-size: 16px; }
+    .ed-foot .btn-cancel { min-width: 120px; }
+    @media (max-width: 640px) { .ed-foot .btn-lg { flex: 1; } .ed-head, .ed-foot { padding-left: 16px; padding-right: 16px; }
+      .ed-sub, .ed-box, .ed-note { margin-left: 16px; margin-right: 16px; } }
     .badge.edited { background: var(--accent); color: var(--accent-text); }
     /* Katalog sürümleri: güncel sürüm açık, öncekiler akordiyonda */
     /* Katalogda değişen kodlar: varsayılan kapalı, analist isterse açar */
@@ -733,6 +767,37 @@
           Yeni soru sor</button>
       </div>
     </form>
+  </dialog>
+  <!-- Cevabı düzenle (yalnızca uygula) veya düzenleyip onayla ve kayıtlı sorulara kaydet -->
+  <dialog id="editDlg" class="edit-dlg" aria-labelledby="edTitle">
+    <div class="ed-head">
+      <h3 id="edTitle">Cevabı Düzenle ve Onayla</h3>
+      <button type="button" class="ed-close" id="edClose" aria-label="Kapat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <p class="ed-sub" id="edSub"></p>
+    <div class="ed-box">
+      <div class="ed-tools" role="toolbar" aria-label="Biçimlendirme">
+        <select id="edBlock" aria-label="Paragraf biçimi">
+          <option value="p">Normal</option><option value="h2">Başlık</option><option value="h3">Alt başlık</option>
+        </select>
+        <button type="button" data-cmd="bold" title="Kalın (Ctrl+B)" aria-label="Kalın" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h6.5a3.75 3.75 0 0 1 0 7.5H7zM7 11.5h7.5a4.25 4.25 0 0 1 0 8.5H7z"/></svg></button>
+        <button type="button" data-cmd="italic" title="İtalik (Ctrl+I)" aria-label="İtalik" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 4h8M6 20h8M14.5 4 9.5 20"/></svg></button>
+        <button type="button" data-cmd="underline" title="Altı çizili (Ctrl+U)" aria-label="Altı çizili" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 4v6a5 5 0 0 0 10 0V4M5 20h14"/></svg></button>
+        <span class="sep" aria-hidden="true"></span>
+        <button type="button" data-cmd="insertUnorderedList" title="Madde işaretli liste" aria-label="Madde işaretli liste" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="18" r="1" fill="currentColor"/></svg></button>
+        <button type="button" data-cmd="insertOrderedList" title="Numaralı liste" aria-label="Numaralı liste" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6h10M10 12h10M10 18h10M4 4.5h1.5V9M3.5 9h3M3.5 14.5a1.5 1.5 0 0 1 3 .3c0 .9-3 2.2-3 3.7h3"/></svg></button>
+        <span class="sep" aria-hidden="true"></span>
+        <button type="button" data-cmd="createLink" title="Bağlantı ekle" aria-label="Bağlantı ekle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13.5a4.5 4.5 0 0 0 6.4.4l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2M14 10.5a4.5 4.5 0 0 0-6.4-.4l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/></svg></button>
+      </div>
+      <div id="edArea" class="ed-area" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="edTitle" spellcheck="true"></div>
+      <div class="ed-count" id="edCount" aria-live="polite"></div>
+    </div>
+    <p class="ed-note" id="edNote" aria-live="polite"></p>
+    <div class="ed-foot">
+      <button type="button" class="revert" id="edRevert" hidden>Modelin ilk metnine dön</button>
+      <button type="button" class="btn-lg btn-outline btn-cancel" id="edCancel">İptal</button>
+      <button type="button" class="btn-lg" id="edSave"></button>
+    </div>
   </dialog>
 </main>
 </div>
@@ -1478,117 +1543,205 @@
     return m ? { analyst: md.slice(0, m.index).trimEnd(), tech: md.slice(m.index) } : { analyst: md, tech: "" };
   }
 
-  function openEditor() {
-    const run = currentRun;
-    if (!run || run.modelAnswer == null) return;
-    const { analyst, tech } = splitAnswer(run.editedAnswer ?? run.modelAnswer);
-    const box = document.getElementById("editorBox");
-    box.innerHTML = `
-      <div class="editor">
-        <div class="editor-head">
-          <strong>Cevabı düzenle</strong>
-          <span class="editor-tabs" role="group" aria-label="Görünüm">
-            <button type="button" id="edWrite" aria-pressed="true">Düzenle</button>
-            <button type="button" id="edPreview" aria-pressed="false">Önizle</button>
-          </span>
-        </div>
-        <div class="hint">Metin Markdown biçimindedir: <code>## Başlık</code>, <code>**kalın**</code>, <code>- madde</code>, <code>1. numaralı madde</code>.
-          ${tech ? "“Teknik dayanaklar” bölümü değiştirilmez; kod değişikliği takibi onu kullanır. Bir kuralı çıkarırsanız [n] numarasını da silin." : ""}</div>
-        <textarea id="answerEditor" spellcheck="true"></textarea>
-        <div id="answerPreview" class="editor-preview" hidden></div>
-        <div class="approve-actions">
-          <button type="button" id="edApply">Düzenlemeyi uygula</button>
-          <button type="button" class="secondary" id="edCancel">Vazgeç</button>
-          ${run.editedAnswer != null ? '<button type="button" class="secondary" id="edRevert">Modelin ilk metnine dön</button>' : ""}
-        </div>
-      </div>`;
-    const ta = document.getElementById("answerEditor");
-    const preview = document.getElementById("answerPreview");
-    ta.value = analyst;
-    const setTab = (previewing) => {
-      document.getElementById("edWrite").setAttribute("aria-pressed", String(!previewing));
-      document.getElementById("edPreview").setAttribute("aria-pressed", String(previewing));
-      ta.hidden = previewing;
-      preview.hidden = !previewing;
-      if (previewing) preview.innerHTML = renderAnswer(ta.value.trim() + (tech ? "\n\n" + tech : ""));
-    };
-    document.getElementById("edWrite").addEventListener("click", () => setTab(false));
-    document.getElementById("edPreview").addEventListener("click", () => setTab(true));
-    document.getElementById("edCancel").addEventListener("click", () => { box.innerHTML = ""; setEditButtons(true); });
-    document.getElementById("edRevert")?.addEventListener("click", () => { run.editedAnswer = null; showRunAnswer(run); });
-    document.getElementById("edApply").addEventListener("click", () => {
-      const text = ta.value.trim();
-      if (!text) { ta.focus(); return; }
-      const full = text + (tech ? "\n\n" + tech : "");
-      run.editedAnswer = full === run.modelAnswer ? null : full;
-      showRunAnswer(run);
-      answerEl.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
-    setEditButtons(false);
-    ta.focus();
+  // ---------------- Cevabı düzenle / onayla penceresi ----------------
+  // Editör biçimli metin gösterir; kayıt markdown olarak tutulur (yalnızca analist bölümü düzenlenir,
+  // "Teknik dayanaklar" bölümü olduğu gibi korunur: kod değişikliği takibi onu kullanır).
+  const MAX_ANSWER_CHARS = 5000;
+  const CHECK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  const editDlg = document.getElementById("editDlg");
+  const edArea = document.getElementById("edArea");
+  const edNote = document.getElementById("edNote");
+  let edState = null;   // { run, tech, mode: "edit" | "approve", dirty }
+
+  const turndown = (() => {
+    if (typeof TurndownService === "undefined") return null;
+    const td = new TurndownService({ headingStyle: "atx", bulletListMarker: "-", emDelimiter: "*", strongDelimiter: "**", codeBlockStyle: "fenced" });
+    td.keep(["u", "table"]);   // markdown'da karşılığı yok: HTML olarak saklanır, cevapta aynen görünür
+    const baseEscape = td.escape.bind(td);
+    td.escape = (str) => baseEscape(str).replace(/\\([\[\]])/g, "$1");   // [1] gibi kaynak numaraları kaçışsız kalsın
+    return td;
+  })();
+
+  function editorMarkdown() {
+    if (!turndown) return edArea.innerText.trim();
+    return turndown.turndown(edArea.innerHTML).replace(/\n{3,}/g, "\n\n").trim();
   }
 
-  function setEditButtons(enabled) {
-    const e = document.getElementById("editBtn");
-    if (e) e.disabled = !enabled;
+  function updateEditorCount() {
+    const n = edArea.innerText.replace(/\n+$/, "").length;
+    const el = document.getElementById("edCount");
+    el.textContent = `${n.toLocaleString("tr-TR")} / ${MAX_ANSWER_CHARS.toLocaleString("tr-TR")}`;
+    el.classList.toggle("over", n > MAX_ANSWER_CHARS);
+    return n;
   }
+
+  function updateToolbarState() {
+    if (!editDlg.open) return;
+    for (const b of editDlg.querySelectorAll(".ed-tools button[aria-pressed]")) {
+      let on = false;
+      try { on = document.queryCommandState(b.dataset.cmd); } catch { }
+      b.setAttribute("aria-pressed", String(on));
+    }
+    let block = "p";
+    try { block = (document.queryCommandValue("formatBlock") || "p").toLowerCase().replace(/[<>]/g, ""); } catch { }
+    document.getElementById("edBlock").value = ["h2", "h3"].includes(block) ? block : "p";
+  }
+
+  // mode: "edit" → yalnızca cevaba uygular; "approve" → uygular ve kayıtlı sorulara kaydeder.
+  function openEditDialog(mode) {
+    const run = currentRun;
+    if (!run || run.modelAnswer == null) return;
+    if (mode === "approve" && !currentUser && !document.getElementById("approvedBy")?.value.trim()) {
+      document.getElementById("approveStatus").textContent = "Lütfen adınızı yazın.";
+      document.getElementById("approvedBy")?.focus();
+      return;
+    }
+    const { analyst, tech } = splitAnswer(run.editedAnswer ?? run.modelAnswer);
+    // Giriş kapalıysa onaylayanın adı formdan alınır (cevap kartı yenilenince form da yenilendiği için şimdiden saklanır).
+    const approvedBy = currentUser ? (currentUser.name || currentUser.email) : document.getElementById("approvedBy")?.value.trim();
+    edState = { run, tech, mode, dirty: false, approvedBy };
+    document.getElementById("edTitle").textContent = mode === "approve" ? "Cevabı Düzenle ve Onayla" : "Cevabı Düzenle";
+    document.getElementById("edSub").textContent = mode === "approve"
+      ? "Yanıtı dilediğiniz gibi düzenleyebilir ve onaylayıp kayıtlı sorulara ekleyebilirsiniz."
+      : "Yanıtı dilediğiniz gibi düzenleyebilirsiniz. Kayıtlı sorulara eklemek için sonra “Onayla ve Kaydet”i kullanın.";
+    const save = document.getElementById("edSave");
+    save.innerHTML = CHECK_ICON + (mode === "approve" ? "Onayla ve Kaydet" : "Uygula");
+    save.disabled = false;
+    document.getElementById("edCancel").disabled = false;
+    document.getElementById("edRevert").hidden = run.editedAnswer == null;
+    edNote.className = "ed-note";
+    edNote.textContent = tech ? "Teknik dayanaklar bölümü değiştirilmez; kod değişikliği takibi onu kullanır." : "";
+    edArea.innerHTML = renderMarkdown(analyst);
+    updateEditorCount();
+    editDlg.showModal();
+    edArea.focus();
+    // İmleç metnin sonunda başlasın.
+    const range = document.createRange(); range.selectNodeContents(edArea); range.collapse(false);
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
+    updateToolbarState();
+  }
+
+  function closeEditDialog() {
+    if (editDlg.open) editDlg.close();
+    edState = null;
+  }
+
+  edArea.addEventListener("input", () => { if (edState) edState.dirty = true; updateEditorCount(); });
+  // Başka yerden yapıştırılan metin biçimsiz eklenir (dış sayfaların stilleri ve gizli içerik gelmesin).
+  edArea.addEventListener("paste", (ev) => {
+    ev.preventDefault();
+    document.execCommand("insertText", false, ev.clipboardData.getData("text/plain"));
+  });
+  document.addEventListener("selectionchange", () => {
+    if (editDlg.open && edArea.contains(getSelection().anchorNode)) updateToolbarState();
+  });
+  for (const b of editDlg.querySelectorAll(".ed-tools button")) {
+    b.addEventListener("mousedown", (ev) => ev.preventDefault());   // editördeki seçim kaybolmasın
+    b.addEventListener("click", () => {
+      const cmd = b.dataset.cmd;
+      if (cmd === "createLink") {
+        const url = prompt("Bağlantı adresi (https://…)", "https://");
+        if (!url || !/^https?:\/\/\S+$/i.test(url.trim())) return;
+        if (getSelection().isCollapsed) document.execCommand("insertText", false, url.trim());
+        else document.execCommand("createLink", false, url.trim());
+      } else {
+        document.execCommand(cmd, false);
+      }
+      edArea.focus();
+      if (edState) edState.dirty = true;
+      updateEditorCount();
+      updateToolbarState();
+    });
+  }
+  document.getElementById("edBlock").addEventListener("change", (ev) => {
+    edArea.focus();
+    document.execCommand("formatBlock", false, ev.target.value);
+    if (edState) edState.dirty = true;
+    updateToolbarState();
+  });
+  document.getElementById("edClose").addEventListener("click", closeEditDialog);
+  document.getElementById("edCancel").addEventListener("click", closeEditDialog);
+  editDlg.addEventListener("cancel", (ev) => {   // Esc
+    if (document.getElementById("edSave").disabled) ev.preventDefault();   // kaydedilirken kapanmasın
+    else edState = null;
+  });
+  document.getElementById("edRevert").addEventListener("click", () => {
+    const run = edState?.run;
+    if (!run) return;
+    run.editedAnswer = null;
+    showRunAnswer(run);
+    const mode = edState.mode;
+    openEditDialog(mode);
+  });
+  document.getElementById("edSave").addEventListener("click", async () => {
+    if (!edState) return;
+    const { run, tech, mode, dirty, approvedBy } = edState;
+    if (dirty) {
+      const text = editorMarkdown();
+      if (!text) { edNote.className = "ed-note err"; edNote.textContent = "Cevap boş olamaz."; edArea.focus(); return; }
+      if (updateEditorCount() > MAX_ANSWER_CHARS) {
+        edNote.className = "ed-note err";
+        edNote.textContent = `Cevap en fazla ${MAX_ANSWER_CHARS.toLocaleString("tr-TR")} karakter olabilir; lütfen kısaltın.`;
+        return;
+      }
+      const full = text + (tech ? "\n\n" + tech : "");
+      run.editedAnswer = full === run.modelAnswer ? null : full;
+      showRunAnswer(run);   // cevap kartı ve kaydedilecek metin (lastAsk) güncellenir
+    }
+    if (mode === "edit") { closeEditDialog(); answerEl.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+
+    const save = document.getElementById("edSave"), cancel = document.getElementById("edCancel");
+    save.disabled = cancel.disabled = true;
+    edNote.className = "ed-note";
+    edNote.textContent = "Kaydediliyor…";
+    try {
+      const data = await saveToCatalog(approvedBy);
+      closeEditDialog();
+      showSavedDialog(data);
+    } catch (err) {
+      edNote.className = "ed-note err";
+      edNote.textContent = "Kaydedilemedi: " + err.message;
+      save.disabled = cancel.disabled = false;
+    }
+  });
 
   // Yapay zekânın cevabının altında: onaylayıp kataloğa kaydetme formu.
   function showApproveForm() {
     if (!catalogEnabled || !lastAsk) { approveEl.innerHTML = ""; return; }
     approveEl.innerHTML = `
       <div class="hint" style="margin-bottom:10px">Cevabı kontrol ettiyseniz kayıtlı sorulara ekleyin. Aynı veya benzer soru tekrar sorulduğunda model çağrılmadan bu cevap gösterilir; dayandığı kod değişirse "kod değişti" olarak işaretlenir.${lastAsk.verified === false ? ' Bu cevap "Hızlı mod" olarak işaretlenir.' : ""}</div>
-      <div class="approve-fields">
-        ${currentUser ? "" : '<input id="approvedBy" placeholder="Adınız (zorunlu)" maxlength="100">'}
-        <input id="approveNote" placeholder="Not (isteğe bağlı) — ör. düzeltmeler, ekibe bildirilen hatalar" maxlength="1000">
-      </div>
-      <div id="editorBox" style="margin-top:12px"></div>
+      ${currentUser ? "" : '<div class="approve-fields"><input id="approvedBy" placeholder="Adınız (zorunlu)" maxlength="100"></div>'}
       <div class="approve-foot">
-        <span id="approveStatus" class="hint">${currentUser ? `Onaylayan: <strong>${escapeHtml(currentUser.name || currentUser.email)}</strong>` : ""}</span>
+        <span id="approveStatus" class="hint"></span>
         <div class="btns">
           <button type="button" class="btn-lg btn-outline" id="editBtn">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
             Cevabı düzenle</button>
           <button type="button" class="btn-lg" id="approveBtn">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
-            Kayıtlı sorulara ekle</button>
+            ${CHECK_ICON}
+            Onayla ve Kaydet</button>
         </div>
       </div>`;
-    document.getElementById("approveBtn").addEventListener("click", saveToCatalog);
-    document.getElementById("editBtn").addEventListener("click", openEditor);
+    document.getElementById("approveBtn").addEventListener("click", () => openEditDialog("approve"));
+    document.getElementById("editBtn").addEventListener("click", () => openEditDialog("edit"));
   }
 
-  async function saveToCatalog() {
-    // Giriş açıksa onaylayan, giriş yapan hesaptır (sunucu da bunu kullanır).
-    const approvedBy = currentUser ? (currentUser.name || currentUser.email) : document.getElementById("approvedBy").value.trim();
-    const note = document.getElementById("approveNote").value.trim();
-    const statusSpan = document.getElementById("approveStatus");
-    if (!approvedBy) { statusSpan.textContent = "Lütfen adınızı yazın."; return; }
-    if (document.getElementById("answerEditor")) {
-      statusSpan.textContent = "Önce düzenlemeyi uygulayın veya vazgeçin.";
-      return;
-    }
-    const btn = document.getElementById("approveBtn");
-    btn.disabled = true;
-    statusSpan.textContent = "Kaydediliyor…";
-    try {
-      const res = await fetch("/api/catalog", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...lastAsk, approvedBy, note }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || res.status);
-      statusSpan.textContent = data.version > 1
-        ? `Sürüm ${data.version} olarak kaydedildi; önceki cevap "Önceki sürümler" altında duruyor (${data.sources} kod dayanağı izleniyor).`
-        : `Kaydedildi (${data.sources} kod dayanağı izleniyor).`;
-      lastAsk = null;
-      loadCatalog();
-      showSavedDialog(data);
-    } catch (err) {
-      statusSpan.textContent = "Kaydedilemedi: " + err.message;
-      btn.disabled = false;
-    }
+  // Kayıtlı sorulara kaydeder (onay penceresinden çağrılır). Başarıda sunucunun cevabını döndürür, hatada fırlatır.
+  // Giriş açıksa onaylayan, giriş yapan hesaptır (sunucu da bunu kullanır).
+  async function saveToCatalog(approvedBy) {
+    if (!approvedBy) throw new Error("onaylayanın adı gerekli");
+    if (!lastAsk) throw new Error("kaydedilecek cevap bulunamadı");
+    const res = await fetch("/api/catalog", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...lastAsk, approvedBy }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || res.status);
+    lastAsk = null;
+    approveEl.innerHTML = "";   // aynı cevap ikinci kez kaydedilmesin
+    loadCatalog();
+    return data;
   }
 
   // Kütüphaneler bir sebeple yüklenemezse cevap kaybolmasın: düz metin olarak gösterilir.
