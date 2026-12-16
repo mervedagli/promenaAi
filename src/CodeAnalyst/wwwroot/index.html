@@ -461,19 +461,23 @@
     .card-head h2 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -.01em; line-height: 1.2; }
     .card-head p { margin: 2px 0 0; color: var(--muted); font-size: 14.5px; }
     /* İnceleme modu ve Yanıt uzunluğu: ikonlu, açıklamalı seçim kartları */
-    .opts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 28px; margin-top: 18px; }
+    /* İki sütun: solda İnceleme modu, sağda Yanıt uzunluğu; aralarında ince ayraç; seçenekler alt alta. */
+    .opts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 0; margin-top: 18px; }
     .opts-grid fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
-    .opt-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; }
-    .opt-card { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 14px; border: 1px solid var(--border);
+    .opts-grid fieldset:first-child { padding-right: 20px; }
+    .opts-grid fieldset + fieldset { padding-left: 20px; border-left: 1px solid var(--border); }
+    .opt-cards { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 8px; }
+    .opt-card { position: relative; display: grid; grid-template-columns: 48px minmax(0, 1fr); column-gap: 14px; row-gap: 2px;
+      align-items: center; align-content: center; padding: 12px 14px; border: 1px solid var(--border);
       border-radius: 14px; background: var(--field); cursor: pointer; transition: border-color .15s, background-color .15s; min-width: 0; }
     .opt-card:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); }
     .opt-card input { position: absolute; opacity: 0; pointer-events: none; }
-    .oc-ico { width: 40px; height: 40px; border-radius: 10px; background: var(--code-bg); color: var(--muted); display: flex;
-      align-items: center; justify-content: center; margin-bottom: 4px; }
+    .oc-ico { grid-row: 1 / span 2; align-self: center; width: 48px; height: 48px; border-radius: 10px; background: var(--code-bg);
+      color: var(--muted); display: flex; align-items: center; justify-content: center; }
     .oc-ico svg { width: 22px; height: 22px; }
-    .oc-ttl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 16px; font-weight: 700; color: var(--text); }
+    .oc-ttl { align-self: end; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 16px; font-weight: 700; color: var(--text); }
     .oc-tag { font-size: 11.5px; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: #22a06b; color: #fff; }
-    .oc-dsc { font-size: 13px; line-height: 1.45; color: var(--muted); }
+    .oc-dsc { align-self: start; font-size: 13px; line-height: 1.45; color: var(--muted); }
     .opt-card:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
     .opt-card:has(input:checked) .oc-ico { background: color-mix(in srgb, var(--accent) 16%, var(--panel)); color: var(--accent); }
     .opt-card:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -614,7 +618,11 @@
     .approve-foot .btn-lg { min-width: 220px; height: 46px; font-size: 16px; }
     .match-banner, .catalog-header { font-size: 13.5px; }
 
-    @media (max-width: 1000px) { .opts-grid { grid-template-columns: 1fr; } }
+    @media (max-width: 1000px) and (min-width: 861px), (max-width: 700px) {
+      .opts-grid { grid-template-columns: 1fr; }
+      .opts-grid fieldset:first-child { padding-right: 0; }
+      .opts-grid fieldset + fieldset { padding-left: 0; border-left: 0; }
+    }
     @media (max-width: 1100px) { .form-grid { grid-template-columns: 1fr 1fr; } .form-grid .fld.topic-fld { grid-column: 1 / -1; } }
     @media (max-width: 860px) {
       .app-shell { grid-template-columns: 1fr; }
@@ -631,7 +639,6 @@
       .form-grid { grid-template-columns: 1fr; }
       .seg-opt { flex: 1; } .seg-opt span, .seg.joined .seg-opt span { min-width: 0; }
       .opts-row fieldset { width: 100%; }
-      .opts-grid { grid-template-columns: 1fr; }
       .card-head h2 { font-size: 22px; }
       .head-ico { width: 48px; height: 48px; }
       .ask-bar .btns, .approve-foot .btns { width: 100%; } .btn-lg { flex: 1; min-width: 0; }
