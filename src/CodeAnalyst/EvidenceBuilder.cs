@@ -11,7 +11,7 @@ namespace CodeAnalyst;
 ///  - taslakta `ters tırnak` içinde geçen metot adlarının gövdeleri,
 ///  - taslakta / kapsamda geçen adreslerin (/api/...) akış ağacı ve bu akıştaki doğrulama metotları
 ///    (BFF ve HTTP ile çağrılan Sourcing katmanı dahil),
-///  - akışı başlatan ekranlardaki doğrulama fonksiyonları.
+///  - akışı başlatan ekranlardaki doğrulama fonksiyonları, API çağrısı, onu tetikleyen buton ve durum / uyarı koşulları.
 /// Böylece doğrulayıcı kodu kendisi aramak / tekrar okumak zorunda kalmaz.
 /// </summary>
 public sealed partial class EvidenceBuilder(CodeTools tools, CodeMapService codeMap)
@@ -212,9 +212,13 @@ public sealed partial class EvidenceBuilder(CodeTools tools, CodeMapService code
                 foreach (var h in helpers)
                     ranges.Add(new Range(h.Repo, h.File, h.StartLine, h.EndLine, $"yardımcı metot {h.Type}.{h.Name}", Priority: 1));
 
-                // Akışı başlatan ekranlardaki doğrulama fonksiyonları
-                foreach (var screen in queries.ScreensFor(route).DistinctBy(s => (s.Repo, s.File)).Take(3))
-                    AddJsValidationFunctions(screen.Repo, screen.File, ranges);
+                // Akışı başlatan ekranlar: doğrulama fonksiyonları, API'yi çağıran fonksiyon, onu tetikleyen
+                // buton / olay ve durum / uyarı koşulları (ör. disabled={...}, status === Published).
+                foreach (var screen in queries.ScreensFor(route).GroupBy(s => (s.Repo, s.File)).Take(3))
+                {
+                    AddJsValidationFunctions(screen.Key.Repo, screen.Key.File, ranges);
+                    AddScreenBehaviour(screen.Key.Repo, screen.Key.File, screen.ToList(), ranges);
+                }
             }
         }
 
@@ -451,6 +455,18 @@ public sealed partial class EvidenceBuilder(CodeTools tools, CodeMapService code
             var end = FindJsBlockEnd(lines, i);
             ranges.Add(new Range(repo, path, i + 1, end + 1, $"ekrandaki doğrulama fonksiyonu {m.Groups["n"].Value}"));
         }
+    }
+
+    /// <summary>
+    /// Ekranın davranışı: API çağrısını yapan fonksiyon ve onu tetikleyen yerler öncelikli (0), durum / uyarı
+    /// koşulları düşük öncelikli (1; paket dolarsa önce bunlar dışarıda kalır). Seçim <see cref="ScreenEvidence"/>'ta.
+    /// </summary>
+    private void AddScreenBehaviour(string repo, string path, List<FrontendCall> calls, List<Range> ranges)
+    {
+        var lines = tools.ReadLines(repo, path);
+        if (lines == null) return;
+        foreach (var p in ScreenEvidence.Select(lines, calls.Select(c => (c.Line, c.Function)).ToList()))
+            ranges.Add(new Range(repo, path, p.Start, p.End, p.Reason, Priority: p.Important ? 0 : 1));
     }
 
     /// <summary>Basit süslü parantez sayımıyla bir JS fonksiyonunun bittiği satırı bulur (en fazla 120 satır).</summary>
