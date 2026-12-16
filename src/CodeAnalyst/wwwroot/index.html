@@ -1024,7 +1024,7 @@
       familyEl.append(new Option(familyLabels[fam] || fam, fam));
     fillScopes();
     setTopics([]);
-    // Kurallar sayfasından "Ana ekranda yeniden incele" ile gelindiyse: soru, ihale tipi ve konu hazır gelir.
+    // Kurallar sayfasından "Tekrar sor" ile gelindiyse: soru, ihale tipi ve konu hazır gelir.
     const incoming = new URLSearchParams(location.search);
     if (incoming.has("question")) {
       selectScope(incoming.get("scope"));

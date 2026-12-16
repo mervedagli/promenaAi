@@ -505,7 +505,7 @@
       b.innerHTML = `<div class="rule-info"><span class="badge ver">Sürüm ${x.version || 1}</span> ${modeBadge(x.verified)} ` +
         `${escapeHtml(x.approvedBy)} · ${formatDate(x.approvedAt)}<br>${status}${edited}${x.note ? `<div><strong>Not:</strong> ${escapeHtml(x.note)}</div>` : ""}</div>` +
         renderAnswer(x.answer) + renderVersions(x.history) +
-        `<div class="rule-actions"><a class="btn${data.upToDate ? " secondary" : ""}" href="/sor?${ask}">Ana ekranda yeniden incele</a>` +
+        `<div class="rule-actions"><a class="btn${data.upToDate ? " secondary" : ""}" href="/sor?${ask}">Tekrar sor</a>` +
         `<button type="button" class="btn secondary" data-copy="${escapeHtml(share.toString())}">Bağlantıyı kopyala</button>` +
         `<button type="button" class="btn danger" data-del-question>Soruyu sil</button></div>`;
       wireDeletes(div, e, x);
