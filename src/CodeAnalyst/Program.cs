@@ -542,7 +542,9 @@ app.MapPost("/api/ask", async (AskRequest request, AnalystAgent agent, ScopeServ
         }
         catch (OperationCanceledException) when (job.Cancellation.IsCancellationRequested)
         {
-            job.Add(new AgentEvent("error", "İnceleme durduruldu: sayfa uzun süre kapalı kaldı. Soruyu yeniden sorabilirsiniz."));
+            job.Add(job.StoppedByUser
+                ? new AgentEvent("stopped", "Sorgu durduruldu.")
+                : new AgentEvent("error", "İnceleme durduruldu: sayfa uzun süre kapalı kaldı. Soruyu yeniden sorabilirsiniz."));
         }
         catch (Exception ex)
         {
@@ -565,6 +567,10 @@ app.MapPost("/api/ask", async (AskRequest request, AnalystAgent agent, ScopeServ
 // İncelemenin bitip bitmediği (sayfa yenilenince biten inceleme geri getirilmez, süren inceleme şeritte izlenir).
 app.MapGet("/api/ask/{id}/status", (string id, AskJobStore jobs) =>
     jobs.Get(id) is { } job ? Results.Json(new { completed = job.Completed }) : Results.NotFound());
+
+// Kullanıcı "Durdur"a bastı: süren inceleme ve o anki model isteği kesilir. Biten inceleme etkilenmez.
+app.MapPost("/api/ask/{id}/stop", (string id, AskJobStore jobs) =>
+    jobs.Get(id) is { } job ? Results.Json(new { stopped = job.Stop() }) : Results.NotFound());
 
 app.MapGet("/api/ask/{id}/stream", async (string id, int? after, AskJobStore jobs, HttpContext http) =>
 {

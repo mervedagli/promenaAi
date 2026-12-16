@@ -525,6 +525,18 @@
     .mode-pill { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12.5px;
       font-weight: 600; background: var(--pill-bg); color: var(--pill-text); vertical-align: middle; }
     .ans-head h2 .mode-pill { margin-left: 12px; }
+    .ld-stop { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border-radius: 8px;
+      background: var(--panel); color: var(--text); border: 1px solid var(--border); font-size: 14px; font-weight: 600; cursor: pointer; }
+    .ld-stop:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+    .ld-stop:disabled { opacity: .6; cursor: default; }
+    .ld-stop svg { width: 12px; height: 12px; fill: currentColor; }
+    /* Kullanıcı durdurdu: "Sorgu durduruldu." kartı */
+    #steps.stopped .ld { display: block; }
+    #steps.stopped > details, #steps.stopped .progress { display: none; }
+    .ld-stage.halted { background: var(--panel); }
+    .ld-halt-ico { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: 18px; border-radius: 50%;
+      background: var(--code-bg); color: var(--muted); }
+    .ld-halt-ico svg { width: 12px; height: 12px; fill: currentColor; }
     :root { --pill-bg: #ece9fb; --pill-text: #5b4bc4; }
     @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --pill-bg: #2c2750; --pill-text: #c4bbff; } }
     :root[data-theme="dark"] { --pill-bg: #2c2750; --pill-text: #c4bbff; }
@@ -1937,6 +1949,7 @@
   }
 
   function runSummary(run) {
+    if (run.userStopped) return "";
     if (run.failed) return "İnceleme tamamlanamadı (ayrıntı aşağıda).";
     return run.stepCount + (run.verifiedRun ? " adımda incelendi ve doğrulandı." : " adımda incelendi (Hızlı mod, doğrulama yapılmadı).");
   }
@@ -1953,6 +1966,9 @@
     if (done && answered && !failed) {
       runPillEl.className = "run-pill done";
       html = `<span>✅ Cevap hazır</span>${q}<button type="button" id="showRunBtn">Cevabı göster</button>`;
+    } else if (done && run.events.some((e) => e.Type === "stopped")) {
+      runPillEl.className = "run-pill failed";
+      html = `<span>Sorgu durduruldu</span>${q}<button type="button" class="secondary" id="showRunBtn">Göster</button>`;
     } else if (done) {
       runPillEl.className = "run-pill failed";
       html = `<span>⚠️ İnceleme tamamlanamadı</span>${q}<button type="button" class="secondary" id="showRunBtn">Ayrıntıyı göster</button>`;
@@ -1972,7 +1988,7 @@
   // İnceleme durum satırı: görünürse ekrandaki satıra, gizliyse şeride yazılır.
   function setRunStatus(run, busy, text) {
     if (busy && text) run.statusText = text;
-    if (run.visible) stepsEl.classList.toggle("running", busy && !run.final && !run.failed);
+    if (run.visible) stepsEl.classList.toggle("running", busy && !run.final && !run.failed && !run.userStopped);
     if (run.visible) setBusy(busy, text);
     else { busyNow = busy; updateAskState(); updateRunPill(); }
   }
@@ -1987,7 +2003,7 @@
       '<span class="cur"></span></summary></details>' +
       '<div class="progress" role="progressbar" aria-label="İnceleme devam ediyor"><span></span></div>';
     stepsEl.classList.add("running");
-    stepsEl.classList.remove("has-draft");
+    stepsEl.classList.remove("has-draft", "stopped");
     answerEl.className = "";
     answerEl.innerHTML = "";
     approveEl.innerHTML = "";
@@ -2020,8 +2036,11 @@
   // Kapalı adımlar kutusunun özet satırı: adım sayısı ve en son adım / aşama.
   // ---- Yükleme kartı ----
   const STAR = "M12 1.5c.7 6 4.5 9.8 10.5 10.5-6 .7-9.8 4.5-10.5 10.5-.7-6-4.5-9.8-10.5-10.5 6-.7 9.8-4.5 10.5-10.5z";
+  const STOP_ICON = '<svg viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="1.5"/></svg>';
+  const ldHead = (run, stop) => `<div class="ld-head"><h2>Cevap</h2><span class="mode-pill">${escapeHtml((run.modeLabel || "Dengeli") + " mod")}</span>` +
+    (stop ? `<button type="button" class="ld-stop" data-stop>${STOP_ICON}Durdur</button>` : "") + `</div>`;
   function loaderHtml(run) {
-    return `<div class="ld"><div class="ld-head"><h2>Cevap</h2><span class="mode-pill">${escapeHtml((run.modeLabel || "Dengeli") + " mod")}</span></div>` +
+    return `<div class="ld">${ldHead(run, true)}` +
       `<div class="ld-stage">` +
         `<svg class="ld-waves" viewBox="0 0 600 160" preserveAspectRatio="none" aria-hidden="true">` +
           `<path d="M0 110 C120 70 240 150 360 105 S540 60 600 90"/><path d="M0 130 C140 95 260 160 380 125 S540 90 600 115"/></svg>` +
@@ -2033,6 +2052,36 @@
         `<div class="ld-status" role="status">Soru analiz ediliyor...</div>` +
       `</div></div>`;
   }
+  // ---- Durdurma ----
+  // "Durdur": sunucudaki inceleme ve o anki model isteği kesilir; soru kutuda kalır, yeniden gönderilebilir.
+  // O ana kadar harcanan token sunucuda yine kullanıcının hakkından düşer.
+  function showStopped(run) {
+    run.userStopped = true;
+    run.stopped = true;
+    stepsEl.classList.remove("running", "has-draft");
+    stepsEl.classList.add("stopped");
+    const ld = stepsEl.querySelector(".ld");
+    if (ld) ld.innerHTML = ldHead(run, false) +
+      `<div class="ld-stage halted"><div class="ld-halt-ico" aria-hidden="true">${STOP_ICON}</div>` +
+      `<div class="ld-title">Sorgu durduruldu.</div>` +
+      `<div class="ld-status" role="status">Sorunuzu yeniden gönderebilir veya düzenleyebilirsiniz.</div></div>`;
+    answerEl.className = "";
+    answerEl.innerHTML = "";
+    setBusy(false, "");
+  }
+  function sendStop(run) {
+    if (!run.jobId) return;   // iş kimliği henüz gelmedi: gelince gönderilir (readStream)
+    fetch(`/api/ask/${encodeURIComponent(run.jobId)}/stop`, { method: "POST" }).catch(() => { /* sunucu yine sahipsiz kalınca durdurur */ });
+  }
+  function stopRun(run) {
+    if (!run || run.finished || run.final || run.userStopped) return;
+    showStopped(run);
+    sendStop(run);
+  }
+  stepsEl.addEventListener("click", (e) => {
+    if (e.target.closest("[data-stop]")) stopRun(currentRun);
+  });
+
   // Aşama metni incelemenin gerçek ilerleyişine göre: başlangıç → kod okuma → doğrulama.
   function setLoaderStatus(text) {
     const el = stepsEl.querySelector(".ld-status");
@@ -2114,6 +2163,8 @@
       run.verifiedRun = false;
       run.modelAnswer = evt.Text;
       run.answerVerified = false;
+      run.userStopped = false;
+      stepsEl.classList.remove("stopped");
       closeSteps();
       stepsEl.classList.remove("running");
       showRunAnswer(run);
@@ -2122,6 +2173,8 @@
       run.final = true;
       run.modelAnswer = evt.Text;
       run.answerVerified = true;
+      run.userStopped = false;
+      stepsEl.classList.remove("stopped");
       closeSteps();
       stepsEl.classList.remove("running");
       showRunAnswer(run);
@@ -2131,6 +2184,8 @@
     } else if (evt.Type === "quota") {
       // İnceleme bitti, harcanan token kullanıcının aylık hakkından düştü: menüdeki kalan hak güncellenir.
       try { window.promenaSetQuota?.(JSON.parse(evt.Text)); } catch { /* yok say */ }
+    } else if (evt.Type === "stopped") {
+      showStopped(run);
     } else if (evt.Type === "service-error") {
       // Model servisine erişilemedi / süre aşıldı: soru kutuda kalır, "Tekrar dene" aynı soruyu yeniden gönderir.
       run.failed = true;
@@ -2169,7 +2224,7 @@
         buffer = buffer.slice(sep + 2);
         if (!chunk.startsWith("data: ")) continue;   // ": hala-calisiyor" satırları yok sayılır
         const evt = JSON.parse(chunk.slice(6));
-        if (evt.Type === "job") { run.jobId = evt.Text; saveRun(run); continue; }
+        if (evt.Type === "job") { run.jobId = evt.Text; saveRun(run); if (run.userStopped) sendStop(run); continue; }
         if (evt.Type === "done") { run.finished = true; continue; }
         if (typeof evt.Seq === "number" && evt.Seq >= 0) {
           if (evt.Seq < run.next) continue;   // yeniden bağlanınca tekrar gelen olay

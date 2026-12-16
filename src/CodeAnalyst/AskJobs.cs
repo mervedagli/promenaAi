@@ -26,6 +26,19 @@ public sealed class AskJob
     /// <summary>İncelemeyi durdurur (ör. kimse uzun süre bağlanmazsa). Tarayıcı bağlantısına bağlı değildir.</summary>
     public CancellationTokenSource Cancellation { get; } = new();
 
+    /// <summary>İnceleme, kullanıcı "Durdur"a bastığı için durduruldu (sahipsiz kaldığı için değil).</summary>
+    public bool StoppedByUser { get; private set; }
+
+    /// <summary>Kullanıcının isteğiyle durdurur. Model isteği yarıda kesilir; o ana kadar harcanan token yine kotaya yazılır.</summary>
+    public bool Stop()
+    {
+        if (Completed || Cancellation.IsCancellationRequested) return false;
+        StoppedByUser = true;
+        try { Cancellation.Cancel(); }
+        catch (ObjectDisposedException) { return false; }
+        return true;
+    }
+
     public void Add(AgentEvent e)
     {
         lock (_lock)
