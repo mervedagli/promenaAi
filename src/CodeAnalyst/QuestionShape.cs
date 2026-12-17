@@ -59,7 +59,7 @@ public static partial class QuestionShape
 
         ## Cevap uzunluğu: KISA CEVAP
         Bu soru evet/hayır türünde (kapalı uçlu). Sistem talimatındaki cevap biçimini şöyle kısalt:
-        - Analist bölümünün ilk satırı kalın, net cevap olsun: **Evet.** / **Hayır.** / **Ayara bağlı.** / **Kısmen.** / **Bulunamadı.**
+        - Analist bölümünün ilk satırı kalın, net cevap olsun: **Evet.** / **Hayır.** / **Ayara bağlı.** / **Kısmen.**
           "Kısmen" yalnızca kural gerçekten bazı durumlarda geçerli, bazılarında değilse kullanılır; doğrulayamadığın
           bir ayrıntı için kullanma (onu "Doğrulanamayan noktalar"a yaz).
         - Ardından en fazla 2-3 cümle (yaklaşık 80 kelime) gerekçe yaz; gerekiyorsa tek bir kısa örnek ver.
@@ -67,9 +67,10 @@ public static partial class QuestionShape
           varsa tek madde olsun; "Doğrulanamayan noktalar" yalnızca gerçekten varsa tek satır olsun.
         - Köşeli parantezli numaralar ve Teknik dayanaklar bölümü yine olsun ama en fazla 3-4 madde.
         - "Hayır" yalnızca, özelliğin bulunduğu kodda bu durumun dışarıda bırakıldığını gösteren satırı gördüysen yazılır
-          (ör. özellik yalnızca başka ihale tiplerine uygulanıyor). Özelliği aradın ama hiç bulamadıysan ilk satır
-          **Bulunamadı.** olur. Yakın ama başka bir şeyi yapan kodu "Hayır"ın dayanağı gibi gösterme.
-        - "Evet" için gerekli kodu gördüğün anda araştırmayı bırak ve cevabı yaz. "Hayır" veya "Bulunamadı" demeden önce
+          (ör. özellik yalnızca başka ihale tiplerine uygulanıyor) ya da özelliği araçla aradın ve kodda hiç bulamadın.
+          İkinci durumda gerekçe cümlesi "… yapan bir işlem bulunmuyor" olur. Yakın ama başka bir şeyi yapan kodu
+          (ör. bir güncelleme ekranının ihale tipini değiştirmemesi) "Hayır"ın dayanağı gibi gösterme.
+        - "Evet" için gerekli kodu gördüğün anda araştırmayı bırak ve cevabı yaz. "Hayır" demeden önce
           ise özelliği en az bir kez araçla ara (ilgili kelimelerle search_code / map_find).
         """;
 

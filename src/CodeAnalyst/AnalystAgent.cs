@@ -179,7 +179,7 @@ public sealed partial class AnalystAgent(
     /// <summary>Modele araç bütçesini baştan söyler: okumalarını planlayıp az turda bitirmesi için.</summary>
     private static string BudgetNote(int maxTurns) => maxTurns <= 0 ? "" :
         $"\n\n(Bu soru için en fazla {maxTurns} araç adımın var. Bağımsız okumaları aynı adımda birlikte iste; " +
-        "elindeki kod cevap için yetiyorsa daha fazla okuma yapmadan cevabı yaz. \"Yok / bulunamadı\" diyeceksen önce en az bir kez ara.)";
+        "elindeki kod cevap için yetiyorsa daha fazla okuma yapmadan cevabı yaz. \"Hayır / yok\" diyeceksen önce en az bir kez ara.)";
 
     /// <summary>Bir soruda harcanan token'ların dökümü (faturalama 4 ayrı kalemden oluşur).</summary>
     public sealed class UsageTotals
@@ -598,11 +598,13 @@ public sealed partial class AnalystAgent(
             ## Doğruluk kuralları (en önemli kısım)
             - Kodda görmediğin hiçbir şeyi kural olarak yazma. Tahmin yürütme.
             - Her kuralın kodda nerede olduğunu "Teknik dayanaklar" bölümünde `depo/dosya/yolu.cs:satır` biçiminde mutlaka belirt.
-            - Bulamadığın veya koddan kesinleşmeyen bir konu varsa açıkça "Bulunamadı" ya da "Bu, sistemdeki ayara / veriye bağlı; kesin değil" de.
+            - Bir ayrıntıyı (kuralın koşulu, mesaj metni, ayarın değeri vb.) koddan kesinleştiremediysen açıkça "Bulunamadı" ya da "Bu, sistemdeki ayara / veriye bağlı; kesin değil" de. Bir özelliğin var olup olmadığı sorulduysa aşağıdaki yokluk kuralı geçerlidir.
             - "Hayır", "yok", "yapılamaz" gibi bir yokluk cevabı ancak şu iki durumda verilir: (a) özelliğin bulunduğu kodda bu
               durumun dışarıda bırakıldığını gösteren satırı gördün (ör. dönüştürme kodunda bu ihale tipinin hariç tutulması);
               (b) özelliği araçlarla aradın (ilgili kelimelerle en az bir search_code / map_find) ve hiçbir yerde bulamadın.
-              (b) durumunda cevap "Hayır" değil "Bulunamadı" olur ve neyi aradığını Teknik dayanaklar'da yazarsın.
+              (b) durumunda cevap yine "Hayır"dır; analist bölümünde bunun kodda böyle bir işlem bulunmamasına dayandığını
+              tek cümleyle söyle (ör. "Japon usulü ihaleyi başka bir ihale tipine dönüştüren bir işlem bulunmuyor") ve
+              neyi aradığını Teknik dayanaklar'da yaz. Arama yapmadan "Hayır" deme.
               Yakın ama başka bir şeyi yapan kodu (ör. bir güncelleme ekranının ihale tipini değiştirmemesi) yokluk kanıtı
               gibi gösterme.
             - Soruyu, kodda bulabildiğin başka bir soruya çevirerek cevaplama. Sorulan özelliği bulamadıysan bunu açıkça söyle.
@@ -679,8 +681,8 @@ public sealed partial class AnalystAgent(
 
             ## Kontrol listesi (hepsini uygula)
             1. **Kaynaksız iddia kalmasın.** Her kuralın gösterdiği satır gerçekten o kuralı söylüyor mu? Desteklenmeyen
-               cümleyi düzelt veya çıkar; doğrulayamadığını "Doğrulanamayan noktalar"a taşı. "Hayır / yok" cevabı yalnızca
-               ilgisiz kodla destekleniyorsa "Bulunamadı"ya çevir; soruyu doğrudan cevaplamayan cümleleri analist bölümünden çıkar.
+               cümleyi düzelt veya çıkar; doğrulayamadığını "Doğrulanamayan noktalar"a taşı. "Hayır / yok" cevabı ilgisiz kodla
+               destekleniyorsa o ilgisiz dayanakları çıkar (cevap, yapılan aramaya dayanan "Hayır" olarak kalır); soruyu doğrudan cevaplamayan cümleleri analist bölümünden çıkar.
             2. **Koşulları harfiyen kontrol et.** Kimin verisine bakılıyor (soruyu soran tedarikçi mi, tüm tedarikçiler mi,
                alıcı mı)? `>` mi `>=` mi? VE / VEYA doğru mu? Hangi ayar hangi değerdeyken çalışıyor?
             3. **Katmanların HEPSİ cevapta olsun.** Akış sorularında şu dört katmanı ayrı ayrı kontrol et, eksik olanı ekle:
