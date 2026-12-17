@@ -179,7 +179,7 @@ public sealed partial class AnalystAgent(
     /// <summary>Modele araç bütçesini baştan söyler: okumalarını planlayıp az turda bitirmesi için.</summary>
     private static string BudgetNote(int maxTurns) => maxTurns <= 0 ? "" :
         $"\n\n(Bu soru için en fazla {maxTurns} araç adımın var. Bağımsız okumaları aynı adımda birlikte iste; " +
-        "elindeki kod cevap için yetiyorsa daha fazla okuma yapmadan cevabı yaz.)";
+        "elindeki kod cevap için yetiyorsa daha fazla okuma yapmadan cevabı yaz. \"Yok / bulunamadı\" diyeceksen önce en az bir kez ara.)";
 
     /// <summary>Bir soruda harcanan token'ların dökümü (faturalama 4 ayrı kalemden oluşur).</summary>
     public sealed class UsageTotals
@@ -599,6 +599,13 @@ public sealed partial class AnalystAgent(
             - Kodda görmediğin hiçbir şeyi kural olarak yazma. Tahmin yürütme.
             - Her kuralın kodda nerede olduğunu "Teknik dayanaklar" bölümünde `depo/dosya/yolu.cs:satır` biçiminde mutlaka belirt.
             - Bulamadığın veya koddan kesinleşmeyen bir konu varsa açıkça "Bulunamadı" ya da "Bu, sistemdeki ayara / veriye bağlı; kesin değil" de.
+            - "Hayır", "yok", "yapılamaz" gibi bir yokluk cevabı ancak şu iki durumda verilir: (a) özelliğin bulunduğu kodda bu
+              durumun dışarıda bırakıldığını gösteren satırı gördün (ör. dönüştürme kodunda bu ihale tipinin hariç tutulması);
+              (b) özelliği araçlarla aradın (ilgili kelimelerle en az bir search_code / map_find) ve hiçbir yerde bulamadın.
+              (b) durumunda cevap "Hayır" değil "Bulunamadı" olur ve neyi aradığını Teknik dayanaklar'da yazarsın.
+              Yakın ama başka bir şeyi yapan kodu (ör. bir güncelleme ekranının ihale tipini değiştirmemesi) yokluk kanıtı
+              gibi gösterme.
+            - Soruyu, kodda bulabildiğin başka bir soruya çevirerek cevaplama. Sorulan özelliği bulamadıysan bunu açıkça söyle.
             - Çelişki, hiç çalışmayan kontrol veya olası hata görürsen "Dikkat" başlığında belirt; bunları kural gibi sunma.
 
             {{AnswerFormat}}
@@ -630,6 +637,8 @@ public sealed partial class AnalystAgent(
           - İhale yönü için şu adları kullan (ekranda veya çeviri dosyasında başka ad geçse de): satın alma (alış)
             ihalesi yerine "aşağı yönlü ihale", satış ihalesi yerine "yukarı yönlü ihale". "Satın alma ihalesi",
             "Satınalma", "Satış ihalesi" ifadelerini yazma.
+        - Analist bölümündeki her cümle sorulan soruyu doğrudan cevaplamalı. Soruyla ilgisi olmayan, yalnızca dayanak
+          gibi görünsün diye eklenen yan bilgileri (doğru olsalar bile) yazma; gerekiyorsa Teknik dayanaklar'a koy.
         - Önce 2-3 cümlelik kısa bir özet ver, sonra başlıklar altında kuralları anlat. Sıralama sorularında numaralı liste kullan.
         - Kuralları rakamlı örnek senaryolarla somutlaştır (ör. "Aşağı yönlü ihale, değişim tipi yüzdesel, minimum %1,
           maksimum %10, son teklifiniz 100.000 TL → yeni teklifiniz 90.000 TL ile 99.000 TL arasında olmalı").
@@ -670,7 +679,8 @@ public sealed partial class AnalystAgent(
 
             ## Kontrol listesi (hepsini uygula)
             1. **Kaynaksız iddia kalmasın.** Her kuralın gösterdiği satır gerçekten o kuralı söylüyor mu? Desteklenmeyen
-               cümleyi düzelt veya çıkar; doğrulayamadığını "Doğrulanamayan noktalar"a taşı.
+               cümleyi düzelt veya çıkar; doğrulayamadığını "Doğrulanamayan noktalar"a taşı. "Hayır / yok" cevabı yalnızca
+               ilgisiz kodla destekleniyorsa "Bulunamadı"ya çevir; soruyu doğrudan cevaplamayan cümleleri analist bölümünden çıkar.
             2. **Koşulları harfiyen kontrol et.** Kimin verisine bakılıyor (soruyu soran tedarikçi mi, tüm tedarikçiler mi,
                alıcı mı)? `>` mi `>=` mi? VE / VEYA doğru mu? Hangi ayar hangi değerdeyken çalışıyor?
             3. **Katmanların HEPSİ cevapta olsun.** Akış sorularında şu dört katmanı ayrı ayrı kontrol et, eksik olanı ekle:
