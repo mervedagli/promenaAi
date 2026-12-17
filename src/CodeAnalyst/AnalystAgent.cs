@@ -627,8 +627,11 @@ public sealed partial class AnalystAgent(
           - Katmanları iş diliyle anlat: "teklif gönderilmeden önce ekranda", "teklif sisteme ulaştığında",
             "teklif kaydedilmeden hemen önce yapılan son kontroller" gibi.
           - Kimin işlemi olduğunu açık yaz: alıcı, tedarikçi, sistem.
+          - İhale yönü için şu adları kullan (ekranda veya çeviri dosyasında başka ad geçse de): satın alma (alış)
+            ihalesi yerine "aşağı yönlü ihale", satış ihalesi yerine "yukarı yönlü ihale". "Satın alma ihalesi",
+            "Satınalma", "Satış ihalesi" ifadelerini yazma.
         - Önce 2-3 cümlelik kısa bir özet ver, sonra başlıklar altında kuralları anlat. Sıralama sorularında numaralı liste kullan.
-        - Kuralları rakamlı örnek senaryolarla somutlaştır (ör. "Satınalma ihalesi, değişim tipi yüzdesel, minimum %1,
+        - Kuralları rakamlı örnek senaryolarla somutlaştır (ör. "Aşağı yönlü ihale, değişim tipi yüzdesel, minimum %1,
           maksimum %10, son teklifiniz 100.000 TL → yeni teklifiniz 90.000 TL ile 99.000 TL arasında olmalı").
           Örneklerdeki hesapları koddaki formülle yap; mümkünse kabul edilen ve reddedilen birer örnek ver.
         - Her kuralın sonuna, Teknik dayanaklar bölümündeki karşılığını gösteren köşeli parantezli bir numara koy: [1], [2]...
