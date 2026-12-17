@@ -75,7 +75,7 @@ public sealed partial class AnalystAgent(
             await emit(new AgentEvent("step", answerLength == "short"
                 ? "Kısa cevap seçildi: kısa ve net cevap istenecek"
                 : "Evet/hayır sorusu algılandı: kısa ve net cevap istenecek"));
-        var questionText = question + (closed ? QuestionShape.ShortAnswerNote : "") + BudgetNote(mode.MaxToolTurns);
+        var questionText = question + (closed ? QuestionShape.ShortAnswerNoteFor(question) : "") + BudgetNote(mode.MaxToolTurns);
         firstContent.Add(new TextBlockParam { Text = "## Soru\n" + questionText });
         List<MessageParam> conversation = [new UserMessageParam { Content = firstContent }];
 

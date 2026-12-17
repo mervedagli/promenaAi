@@ -47,13 +47,21 @@ public static partial class QuestionShape
         _ => IsClosed(question),
     };
 
-    /// <summary>Kapalı uçlu sorularda soru metnine eklenen talimat (cevap biçimini kısaltır).</summary>
-    public const string ShortAnswerNote = """
+    /// <summary>
+    /// Kısa cevapta soru metnine eklenen talimat. Kapalı uçlu (evet/hayır) soruda cevap Evet / Hayır gibi bir hükümle
+    /// başlar; açık uçlu soruda ("hangi kullanıcılar listelenir?") hüküm kelimesi istenmez, doğrudan cevap verilir.
+    /// (Açık uçlu soruya da hüküm istenirse model sorunun bir kısmını doğrulayamadığında "Kısmen." ile başlıyor.)
+    /// </summary>
+    public static string ShortAnswerNoteFor(string question) => IsClosed(question) ? ClosedShortNote : OpenShortNote;
+
+    private const string ClosedShortNote = """
 
 
         ## Cevap uzunluğu: KISA CEVAP
         Bu soru evet/hayır türünde (kapalı uçlu). Sistem talimatındaki cevap biçimini şöyle kısalt:
         - Analist bölümünün ilk satırı kalın, net cevap olsun: **Evet.** / **Hayır.** / **Ayara bağlı.** / **Kısmen.**
+          "Kısmen" yalnızca kural gerçekten bazı durumlarda geçerli, bazılarında değilse kullanılır; doğrulayamadığın
+          bir ayrıntı için kullanma (onu "Doğrulanamayan noktalar"a yaz).
         - Ardından en fazla 2-3 cümle (yaklaşık 80 kelime) gerekçe yaz; gerekiyorsa tek bir kısa örnek ver.
         - Başlık, uzun özet ve birden çok örnek senaryo YAZMA. "Dikkat" yalnızca cevabı değiştiren kritik bir durum
           varsa tek madde olsun; "Doğrulanamayan noktalar" yalnızca gerçekten varsa tek satır olsun.
@@ -61,5 +69,19 @@ public static partial class QuestionShape
         - "Hayır" cevabında, kavramın bu tipte olmadığını gösteren yeri (ör. yalnızca başka tiplere uygulanan bir koşul
           veya tipin kodunda hiç geçmemesi) dayanak olarak ver.
         - Cevaptan emin olduğun anda araştırmayı bırak ve cevabı yaz; ek okuma yapma.
+        """;
+
+    private const string OpenShortNote = """
+
+
+        ## Cevap uzunluğu: KISA CEVAP
+        Analist kısa cevap istedi. Soru evet/hayır türünde DEĞİL; cevaba Evet / Hayır / Kısmen / Ayara bağlı gibi bir
+        hüküm kelimesiyle BAŞLAMA, sorulan şeyi doğrudan cevapla. Sistem talimatındaki cevap biçimini şöyle kısalt:
+        - Analist bölümü en fazla 3-5 cümle (yaklaşık 120 kelime) olsun; birden çok şey soruluyorsa (ör. hangi kurallar,
+          hangi kullanıcılar) her birini kısa bir madde olarak yaz.
+        - Başlık, uzun özet ve birden çok örnek senaryo YAZMA. "Dikkat" yalnızca cevabı değiştiren kritik bir durum
+          varsa tek madde olsun; "Doğrulanamayan noktalar" yalnızca gerçekten varsa tek satır olsun.
+        - Köşeli parantezli numaralar ve Teknik dayanaklar bölümü yine olsun ama en fazla 3-4 madde.
+        - Kısa cevap daha az araştırma demek değildir: sorulan her şeyin kodunu bulana kadar oku, ama gereksiz okuma yapma.
         """;
 }
