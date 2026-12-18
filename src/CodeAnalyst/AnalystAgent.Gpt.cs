@@ -131,8 +131,8 @@ public sealed partial class AnalystAgent
                 if (overLimit)
                 {
                     result = "HATA: Araç kullanma hakkın doldu; bu çağrı çalıştırılmadı. Araç çağırma. " +
-                             "Elindeki bilgilerle SON cevabı şimdi eksiksiz yaz; doğrulayamadığın noktaları " +
-                             "\"Doğrulanamayan noktalar\" bölümüne yaz.";
+                             "Elindeki bilgilerle SON cevabı şimdi eksiksiz yaz; doğrulayamadığın iddiaları cevaba yazma " +
+                             "(gerekirse Teknik dayanaklar'da tek satırla belirt).";
                 }
                 else
                 {
@@ -155,7 +155,7 @@ public sealed partial class AnalystAgent
 
             if (turn + 1 == maxTurns)
                 conv.AddUserText("Araç kullanma hakkın doldu. Daha fazla dosya okuyamazsın. Elindeki bilgilerle şimdi SON cevabı " +
-                                 "tam olarak yaz; doğrulayamadığın noktaları \"Doğrulanamayan noktalar\" bölümüne yaz.");
+                                 "tam olarak yaz; doğrulayamadığın iddiaları cevaba yazma (gerekirse Teknik dayanaklar'da tek satırla belirt).");
         }
 
         return new LoopResult(false,

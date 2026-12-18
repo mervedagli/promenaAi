@@ -337,8 +337,8 @@ public sealed partial class AnalystAgent(
                     if (overLimit)
                     {
                         (result, isError) = ("HATA: Araç kullanma hakkın doldu; bu çağrı çalıştırılmadı. Araç çağırma. " +
-                            "Elindeki bilgilerle SON cevabı şimdi eksiksiz yaz; doğrulayamadığın noktaları " +
-                            "\"Doğrulanamayan noktalar\" bölümüne yaz.", true);
+                            "Elindeki bilgilerle SON cevabı şimdi eksiksiz yaz; doğrulayamadığın iddiaları cevaba yazma " +
+                            "(gerekirse Teknik dayanaklar'da tek satırla belirt).", true);
                     }
                     else
                     {
@@ -373,7 +373,7 @@ public sealed partial class AnalystAgent(
                 toolResults.Add(new TextBlockParam
                 {
                     Text = "Araç kullanma hakkın doldu. Daha fazla dosya okuyamazsın. Elindeki bilgilerle şimdi SON cevabı " +
-                           "tam olarak yaz; doğrulayamadığın noktaları \"Doğrulanamayan noktalar\" bölümüne yaz.",
+                           "tam olarak yaz; doğrulayamadığın iddiaları cevaba yazma (gerekirse Teknik dayanaklar'da tek satırla belirt).",
                 });
 
             messages.Add(new AssistantMessageParam { Content = assistantContent });
@@ -649,13 +649,16 @@ public sealed partial class AnalystAgent(
         - "Dikkat" başlığında, analistin bilmesi gereken olası hataları ve tutarsızlıkları iş etkisiyle anlat
           (ör. "Grup + kalem modunda en iyi teklifi geçme zorunluluğu grup toplamında uygulanmıyor; tedarikçi en iyi
           teklifi geçmeyen bir grup toplamıyla teklif verebilir").
-        - "Doğrulanamayan noktalar" başlığında kesinleştiremediğin konuları sade dille listele (yoksa "Yok" yaz).
+        - Analist bölümünde "Doğrulanamayan noktalar" (veya "Kesinleşmeyen noktalar" gibi benzeri) başlığı AÇMA.
+          Koddan doğrulayamadığın bir iddiayı analist bölümüne hiç yazma; cevabı yalnızca doğruladıklarınla kur.
 
         ### 2. Teknik dayanaklar (cevabın sonu)
         - Analist bölümünden sonra tam olarak şu başlıkla yeni bir bölüm aç: `{{TechnicalSectionHeading}} (geliştiriciler için)`
         - Bu bölüm ekranda varsayılan olarak kapalı gösterilir ve kural kataloğunun kod değişikliği takibi bunu kullanır.
         - Analist bölümündeki her numara için bir madde yaz: `[1] depo/dosya/yolu.cs:satır – Sinif.Metot – kısa teknik açıklama`.
         - İlgili ayar anahtarlarını, enum değerlerini ve hata mesajı anahtarlarını burada belirt.
+        - Soruyla ilgili olup koddan doğrulayamadığın bir nokta kaldıysa bu bölümün sonuna tek satır ekle:
+          `Doğrulanamayan: …` (yoksa bu satırı yazma).
         """;
 
     /// <summary>
@@ -671,7 +674,7 @@ public sealed partial class AnalystAgent(
               "ek okuma yap; baştan araştırma. Ek okumaları AYNI adımda birlikte iste."
             : "Bu doğrulamada ARAÇ KULLANMA. Dosya okuyamaz, arama yapamazsın; yalnızca bu konuşmadaki kod ve ek kanıt " +
               "paketi var. \"Okumam gerekiyor\" gibi bir ara mesaj YAZMA: doğrudan, istenen biçimde eksiksiz SON cevabı yaz. " +
-              "Görmediğin için doğrulayamadığın iddiaları çıkar ya da \"Doğrulanamayan noktalar\" altında belirt.";
+              "Görmediğin için doğrulayamadığın iddiaları cevaptan çıkar (gerekirse Teknik dayanaklar'ın sonunda tek satırla belirt).";
 
         return $$"""
             # Doğrulama görevi
@@ -681,7 +684,7 @@ public sealed partial class AnalystAgent(
 
             ## Kontrol listesi (hepsini uygula)
             1. **Kaynaksız iddia kalmasın.** Her kuralın gösterdiği satır gerçekten o kuralı söylüyor mu? Desteklenmeyen
-               cümleyi düzelt veya çıkar; doğrulayamadığını "Doğrulanamayan noktalar"a taşı. "Hayır / yok" cevabı ilgisiz kodla
+               cümleyi düzelt veya çıkar; doğrulayamadığını analist bölümünden çıkar (gerekirse Teknik dayanaklar'daki "Doğrulanamayan:" satırına taşı); analist bölümünde "Doğrulanamayan noktalar" başlığı kalmasın. "Hayır / yok" cevabı ilgisiz kodla
                destekleniyorsa o ilgisiz dayanakları çıkar (cevap, yapılan aramaya dayanan "Hayır" olarak kalır); soruyu doğrudan cevaplamayan cümleleri analist bölümünden çıkar.
             2. **Koşulları harfiyen kontrol et.** Kimin verisine bakılıyor (soruyu soran tedarikçi mi, tüm tedarikçiler mi,
                alıcı mı)? `>` mi `>=` mi? VE / VEYA doğru mu? Hangi ayar hangi değerdeyken çalışıyor?
