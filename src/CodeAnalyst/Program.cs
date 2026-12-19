@@ -185,7 +185,9 @@ app.MapPost("/api/sync-now", (RepoSyncOptions opts, RepoSyncService sync) =>
 app.MapGet("/api/scopes", (ScopeService scopes) => new
 {
     scopes = scopes.Scopes.Select(s => new { s.Id, s.Label, s.Family }),
-    topics = scopes.Topics.Select(t => new { t.Id, t.Label, concept = t.IsConcept, t.Families }),
+    // Ağaç sırasıyla; path: ekran yolu (ortak konuda ilk ailenin yolu). Ekran ağacı parents + side ile kurar.
+    topics = scopes.Topics.Select(t => new { t.Id, t.Label, concept = t.IsConcept, t.Families, t.Parents, t.Side, t.ScopeIds, t.Aliases,
+        path = scopes.Tree.Path(t, scopes.Scopes.FirstOrDefault(s => t.Families.Contains(s.Family))) }),
     maxTopics = ScopeService.MaxTopics,
     maxQuestionChars,
     modes = answerModes.Select(m => new { m.Id, m.Label, m.Description, m.Verifies, isDefault = m == defaultMode }),
@@ -248,15 +250,15 @@ app.MapPost("/api/ask/check", (AskRequest req, ScopeService scopes, ScopeGuard g
 app.MapGet("/api/catalog/status", (CatalogService catalog) => new { configured = catalog.IsConfigured });
 
 // Bir ihale tipi / konu için onaylı kurallar ve bugünkü koda göre güncel olup olmadıkları.
-app.MapGet("/api/catalog", async (string? scope, string? topic, CatalogService catalog, SourceTracker tracker,
+app.MapGet("/api/catalog", async (string? scope, string? topic, CatalogService catalog, SourceTracker tracker, ScopeService scopes,
     ILogger<Program> logger, CancellationToken ct) =>
 {
     if (!catalog.IsConfigured) return Results.Json(new { error = "Katalog yapılandırılmadı." }, statusCode: 503);
     try
     {
-        var topicIds = SplitIds(topic);
+        var topicIds = scopes.Tree.WithDescendants(SplitIds(topic));
         var entries = (await catalog.ListAsync(string.IsNullOrEmpty(scope) ? null : scope, null, ct))
-            .Where(e => topicIds.Length == 0 || e.AllTopicIds.Any(topicIds.Contains));
+            .Where(e => topicIds.Count == 0 || e.AllTopicIds.Any(topicIds.Contains));
         return Results.Json(entries.Select(e =>
         {
             var f = tracker.Check(e);
@@ -271,7 +273,7 @@ app.MapGet("/api/catalog", async (string? scope, string? topic, CatalogService c
 });
 
 // "Onaylı kurallar" sayfası: arama, filtre, sıralama ve sayfalama (model kullanılmaz).
-app.MapGet("/api/catalog/browse", async ([AsParameters] CatalogBrowseQuery query, CatalogService catalog, SourceTracker tracker,
+app.MapGet("/api/catalog/browse", async ([AsParameters] CatalogBrowseQuery query, CatalogService catalog, SourceTracker tracker, ScopeService scopes,
     ILogger<Program> logger, CancellationToken ct) =>
 {
     if (!catalog.IsConfigured) return Results.Json(new { error = "Katalog yapılandırılmadı." }, statusCode: 503);
@@ -279,7 +281,8 @@ app.MapGet("/api/catalog/browse", async ([AsParameters] CatalogBrowseQuery query
     {
         // İhale tipi seçiliyse yalnızca o bölüm okunur; değilse tüm katalog.
         var entries = await catalog.ListAsync(string.IsNullOrEmpty(query.Scope) ? null : query.Scope, null, ct);
-        return Results.Json(CatalogBrowser.Browse(entries.Select(e => (e, tracker.Check(e))), query));
+        return Results.Json(CatalogBrowser.Browse(entries.Select(e => (e, tracker.Check(e))), query,
+            string.IsNullOrEmpty(query.Topic) ? null : scopes.Tree.WithDescendants([query.Topic])));
     }
     catch (Exception ex) when (ex is CosmosException or InvalidOperationException or Azure.Identity.AuthenticationFailedException)
     {
@@ -463,7 +466,7 @@ app.MapGet("/api/catalog/search", async (string q, string? scope, string? topic,
 // - best: benzerliği Catalog:AutoOpenThreshold üstünde ve kodu değişmemiş en iyi kayıt → doğrudan açılır.
 // - similar: diğer benzer kayıtlar → öneri listesi.
 app.MapPost("/api/catalog/match", async (CatalogMatchRequest req, CatalogService catalog, CatalogOptions catalogOptions,
-    RelatedAnswerService relatedAnswers, SourceTracker tracker, ILogger<Program> logger, CancellationToken ct) =>
+    RelatedAnswerService relatedAnswers, SourceTracker tracker, ScopeService scopes, ILogger<Program> logger, CancellationToken ct) =>
 {
     if (!catalog.IsConfigured || string.IsNullOrWhiteSpace(req.Question))
         return Results.Json(new { exact = (object?)null, best = (object?)null, similar = Array.Empty<object>() });
@@ -471,7 +474,7 @@ app.MapPost("/api/catalog/match", async (CatalogMatchRequest req, CatalogService
     {
         var scopeId = string.IsNullOrEmpty(req.ScopeId) ? CatalogService.NoScope : req.ScopeId;
         var entries = (await catalog.ListAsync(scopeId, null, ct))
-            .Where(e => e.MatchesTopics(TopicIdsOf(req.TopicId, req.TopicIds)))
+            .Where(e => e.MatchesTopics(scopes.Tree.Branch(TopicIdsOf(req.TopicId, req.TopicIds))))
             .ToList();
 
         object Summary(CatalogEntry e, double score, CatalogFreshness f) => new

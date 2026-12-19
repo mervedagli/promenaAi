@@ -313,7 +313,7 @@
     configured = st.configured;
     maxTokens = st.maxContextTokens;
     for (const s of sc.scopes) { scopeLabels[s.id] = s.label; el("fScope").add(new Option(s.label, s.id)); el("uScope").add(new Option(s.label, s.id)); }
-    for (const t of sc.topics) { topicLabels[t.id] = t.label; el("fTopic").add(new Option(t.label, t.id)); el("uTopic").add(new Option(t.label, t.id)); }
+    for (const t of sc.topics) { topicLabels[t.id] = t.label; const fam = t.families?.length === 1 && t.families[0] !== "auction" ? ` (${t.families[0].toUpperCase()})` : ""; el("fTopic").add(new Option(t.path + fam, t.id)); el("uTopic").add(new Option(t.path + fam, t.id)); }
     // Filtre: son kullanılan; yoksa ana ekrandaki ihale tipi / konu seçimi. Yükleme formu da aynısıyla başlar.
     const main = load("kodAnalistSelection");
     const f = load(FILTER_KEY) || { scopeId: main?.scopeId || "", topicId: main?.topicId || "" };

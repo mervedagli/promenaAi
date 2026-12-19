@@ -291,7 +291,8 @@ Ekranda iki seçim var (liste `appsettings.json` içindeki `Scopes` ve `Topics` 
 - **İhale tipi:** Seçilen tipin çekirdek sınıfları (ör. `AggregatedAuction*`), türedikleri taban sınıflar,
   çağırdıkları metotlar ve ilgili ekranlar kod haritasından hesaplanır. Aramalar önce bu kapsamda yapılır;
   bulunamazsa otomatik olarak tüm repolarda aranır. Diğer ihale tiplerine ait sınıflar kapsam dışında kalır.
-- **Konu:** Akışın giriş noktaları (ör. teklif vermede `POST /api/AggregatedAuctionSupplier/SendBid`) bulunur
+- **Konu:** Ekran yerleşimine göre bir ağaçtan seçilir (Alıcı / Tedarikçi / Ekransız; en fazla üç konu). Yalnızca
+  en alttaki konular seçilir, üst dallar menüyü açar; birden çok konuda ortak kod pakete bir kez girer. Seçili tipte olmayan dal görünmez. Akışın giriş noktaları (ör. teklif vermede `POST /api/AggregatedAuctionSupplier/SendBid`) bulunur
   ve modele "buradan başla" diye verilir.
 
 Kapsamı model çağırmadan görmek için: `GET /api/scope-preview?scope=aggregated&topic=send-bid`
@@ -300,11 +301,19 @@ Konu tanımı (`Topics`) şu alanları alabilir; hepsi isteğe bağlıdır:
 
 | Alan | Anlamı |
 |---|---|
+| `Parents`, `Side` | Ağaçtaki yeri: üst dalın kimliği; kök dalda taraf (`Alıcı`, `Tedarikçi`, `Ekransız`) |
+| `ScopeIds` | Dalın göründüğü tipler; boşsa ailedeki hepsi. Gizli dal eski onaylı kayıtlar için yine çözülür |
+| `Entries` | Dalın metot karşılıkları, önem sırasıyla (paket ilk beşinin akışını açar): `Metot` seçili tipin controller'larında, `Sinif\.Metot` tipten bağımsız, `{Tip}BidController\.Metot` seçili tipin yalnızca o controller'ında. Hiçbir giriş kalıbı olmayan üst dal alt dallarınkini kullanır |
+| `CheckPattern`, `CheckExcludePattern` | Teklif göndermenin alt dalları: akıştaki kontrollerden hangilerinin pakete gireceği (giriş zinciri hep kalır) |
+| `FlowFilterPattern` | Akıştan yalnızca bu ifadenin geçtiği metotlar (ör. dönüşümde `ParentRef(Type\|Id)`) |
 | `ActionPattern` | Giriş noktası olan controller metotları (seçili ihale tipinin controller'larında aranır), ör. `^SendBid$` |
 | `EntryTypePattern` | API adresi olmayan giriş noktaları için sınıf kalıbı; `{Keyword}` ihale tipinin `Keyword` değeriyle değiştirilir, ör. `^Generate{Keyword}ReportProcess$` |
 | `EntryMethodPattern` | Bu sınıflardaki giriş metodu (varsayılan `Run/Execute/Process/Handle`) |
 | `FocusPathPattern` | Odak klasörü (`repo/yol` üzerinde); aramalar önce burada yapılır, ör. `^ProSourceCore/Promena\.Schedule/` |
 | `Description` | Modele, bu konuda koda nereden bakılacağını anlatan kısa açıklama |
+
+Konu kimlikleri onaylı kayıtlarda saklanır: var olan bir `Id` değiştirilmemeli. Bir kayıt, aynı daldaki (üst veya alt)
+konu seçildiğinde de önerilir.
 
 Örnekler: **Süreç raporu** BFF'deki `GetAuctionReport` ve Schedule'daki `Generate…ReportProcess.Run` noktalarından başlar,
 aramayı `Promena.Schedule`'a odaklar. **Orta katman** aramayı `ProSource.API`'ye odaklar; ihale tipi seçiliyse o tipe ait

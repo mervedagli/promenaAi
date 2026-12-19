@@ -601,7 +601,8 @@
     // RFQ / RFI konularında aynı adlar olabilir (ör. "Tedarikçi seçimi ve yayınlama"); aile adıyla ayrılır.
     for (const t of d.topics) {
       const fam = t.families?.length === 1 && t.families[0] !== "auction" ? ` (${t.families[0].toUpperCase()})` : "";
-      el("topic").add(new Option(t.label + fam, t.id)); topicLabels[t.id] = t.label + fam;
+      // Seçim listesinde dalın ekran yolu yazar (aynı adlı dallar karışmasın); kartlarda yalnızca adı.
+      el("topic").add(new Option(t.path + fam, t.id)); topicLabels[t.id] = t.label + fam;
     }
   }).catch(() => { }).finally(() => {
     // Tarayıcı yenilemede form değerlerini kendisi geri koyabiliyor; yenilemede varsayılanlara döndür.

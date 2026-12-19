@@ -75,6 +75,7 @@ public sealed class ScopeService(
 
     public IReadOnlyList<ScopeDefinition> Scopes => scopes;
     public IReadOnlyList<TopicDefinition> Topics => topics;
+    public TopicTree Tree { get; } = new(topics);
 
     public AnalysisScope Build(string? scopeId, string? topicId) =>
         Build(scopeId, string.IsNullOrEmpty(topicId) ? null : [topicId]);
@@ -172,8 +173,19 @@ public sealed class ScopeService(
 
         // ---------------- Konular ----------------
         var byTopic = new Dictionary<string, List<EntryTarget>>();
-        foreach (var topic in selected)
+        foreach (var topic in selected) byTopic[topic.Id] = TargetsOf(topic);
+
+        List<EntryTarget> TargetsOf(TopicDefinition topic)
         {
+            // Kendi giriş kalıbı olmayan üst dal: alt dalların giriş noktaları, her birinden sırayla birer tane.
+            if (!topic.HasOwnEntry)
+            {
+                var children = Tree.Children(topic, scope).Select(TargetsOf).ToList();
+                return Enumerable.Range(0, MaxEntryTargets)
+                    .SelectMany(i => children.Where(c => i < c.Count).Select(c => c[i]))
+                    .DistinctBy(e => e.Target).Take(MaxEntryTargets).ToList();
+            }
+
             var entryTargets = new List<EntryTarget>();
             var keyword = scope?.Keyword;
 
@@ -199,6 +211,35 @@ public sealed class ScopeService(
                                 && e.Route.StartsWith("/api/", StringComparison.OrdinalIgnoreCase)
                                 && (focusRegex == null || topic.EntryTypePattern != null || focusRegex.IsMatch($"{m.Repo}/{m.File}")))
                     .Select(e => new EntryTarget(e.Route, $"{e.HttpMethod} {e.Route}")));
+            }
+
+            // b2) Dalın metot karşılıkları (yazıldıkları sırayla; paket en çok ilk birkaçının akışını açar).
+            if (topic.Entries.Length > 0)
+            {
+                var endpoints = map.Endpoints
+                    .Select(e => (Endpoint: e, Method: methodsById.GetValueOrDefault(e.MethodId)))
+                    .Where(x => x.Method != null && !x.Method.File.StartsWith("ProSource.MVC/", StringComparison.Ordinal))   // eski MVC ekranları
+                    .ToList();
+                foreach (var entry in topic.Entries)
+                {
+                    // "{Tip}BidController\.X": seçili tipin yalnızca o controller'ı (aynı adlı metot birden çok controller'daysa).
+                    var ofScopeType = entry.StartsWith("{Tip}", StringComparison.Ordinal);
+                    var qualified = entry.Contains("\\.", StringComparison.Ordinal);
+                    var entryRegex = new Regex($"^(?:{entry.Replace("{Tip}", "\\w*")})$");
+                    bool IsScopeType(MethodNode m) => endpointTypeRegex == null || endpointTypeRegex.IsMatch(m.Type);
+                    entryTargets.AddRange(endpoints
+                        .Where(x => qualified
+                            ? entryRegex.IsMatch($"{x.Method!.Type}.{x.Method.Name}") && (!ofScopeType || IsScopeType(x.Method))
+                            : entryRegex.IsMatch(x.Method!.Name) && IsScopeType(x.Method)
+                              && x.Method.File.StartsWith("ProSource.BFF/", StringComparison.Ordinal))
+                        // Aynı adlı metotlarda (Create: GET sayfa, POST kayıt) işlemi yapan önce gelir.
+                        .OrderBy(x => string.Equals(x.Endpoint.HttpMethod, "GET", StringComparison.OrdinalIgnoreCase) ? 1 : 0)
+                        // Taban controller'daki metodun adresi haritada sınıfsızdır ("/LogListForSupplier"); adıyla izlenir.
+                        .Select(x => x.Endpoint.Route.StartsWith("/api/", StringComparison.OrdinalIgnoreCase)
+                                     || x.Endpoint.Route.StartsWith("/v1/", StringComparison.OrdinalIgnoreCase)
+                            ? new EntryTarget(x.Endpoint.Route, $"{x.Endpoint.HttpMethod} {x.Endpoint.Route}")
+                            : new EntryTarget($"{x.Method!.Type}.{x.Method.Name}", $"{x.Method.Type}.{x.Method.Name} ({x.Method.Repo}/{x.Method.File})")));
+                }
             }
 
             // c) Başlangıç sınıfı kalıbı: API adresi olmayan giriş noktaları (ör. zamanlanmış görevler).
@@ -228,7 +269,7 @@ public sealed class ScopeService(
                     .Select(e => new EntryTarget(e.Route, $"{e.HttpMethod} {e.Route}")));
             }
 
-            byTopic[topic.Id] = entryTargets.DistinctBy(e => e.Target).Take(MaxEntryTargets).ToList();
+            return entryTargets.DistinctBy(e => e.Target).Take(MaxEntryTargets).ToList();
         }
 
         var coreTypeNames = coreTypes.Select(t => t.Name).Distinct().OrderBy(n => n).ToList();
@@ -275,7 +316,7 @@ public sealed class ScopeService(
         return lastDot >= 0 ? t[(lastDot + 1)..] : t;
     }
 
-    private static string BuildContext(ScopeDefinition? scope, List<TopicDefinition> selected,
+    private string BuildContext(ScopeDefinition? scope, List<TopicDefinition> selected,
         List<string> coreTypes, Dictionary<string, List<EntryTarget>> byTopic, int fileCount)
     {
         var sb = new StringBuilder("## Analistin seçtiği kapsam\n");
@@ -292,7 +333,9 @@ public sealed class ScopeService(
         foreach (var topic in selected)
         {
             var entryTargets = byTopic.TryGetValue(topic.Id, out var et) ? et : [];
-            sb.AppendLine($"- Konu: **{topic.Label}**.");
+            sb.AppendLine(topic.Parents.Length == 0
+                ? $"- Konu: **{topic.Label}**."
+                : $"- Konu: **{topic.Label}** (ekrandaki yeri: {Tree.Path(topic, scope)}).");
             if (topic.IsConcept)
                 sb.AppendLine("- Bu bir kavram konusudur: tek bir akış değil, kavramın geçtiği her yer (tanımlama ekranı, kayıt, " +
                               "teklif verme kontrolleri, gösterim, raporlar) ilgilidir. Başlangıç kod paketinde seçili ihale tipinin " +

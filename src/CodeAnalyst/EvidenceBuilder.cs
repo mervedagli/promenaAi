@@ -24,6 +24,11 @@ public sealed partial class EvidenceBuilder(CodeTools tools, CodeMapService code
     private const int ContextLines = 4;
     /// <summary>Pakete yazılan akış ağacının derinliği (okunurluk için sınırlı).</summary>
     private const int FlowTextDepth = 5;
+    /// <summary>Tek kontrol grubuna bakan alt dalda ağaç kısa tutulur: iskelet yeter, ayrıntı kontrol metotlarındadır.</summary>
+    private const int CheckBranchTextDepth = 3;
+    private const int MaxFlowRoutes = 5;
+    /// <summary>Üst dalda her alt daldan en az bir akış girsin diye biraz daha fazla (ör. ihale oluşturmanın altı adımı).</summary>
+    private const int MaxBranchFlowRoutes = 6;
     /// <summary>Kontrol metotları için inilen derinlik: ekran → BFF → client → [HTTP] → Sourcing → servis → kontrol.</summary>
     private const int FlowMethodDepth = 10;
     private const int MinUnqualifiedIdentifierLength = 8;
@@ -67,27 +72,27 @@ public sealed partial class EvidenceBuilder(CodeTools tools, CodeMapService code
     {
         if (scope.Topics.Count <= 1) return BuildTopicStarterPack(scope, MaxTotalChars);
 
-        // Birden çok konu: her konu kendi paketini hazırlar; toplam boyut büyümesin diye bütçe konular arasında bölünür.
-        var perTopic = Math.Max(MinMultiTopicPackChars, MaxMultiTopicPackChars / scope.Topics.Count);
+        // Birden çok konu: her konu kendi paketini hazırlar. Toplam, tek konunun sınırını geçmez; bir konunun
+        // kullanmadığı pay sonrakilere kalır. Önceki konuda verilen kod ve akış ağacı tekrar yazılmaz
+        // (ör. teklif göndermenin iki alt dalında ortak olan giriş zinciri).
         var sb = new StringBuilder();
-        foreach (var topic in scope.Topics)
+        for (var i = 0; i < scope.Topics.Count; i++)
         {
-            var pack = BuildTopicStarterPack(scope.ForTopic(topic), perTopic);
+            var topic = scope.Topics[i];
+            var share = Math.Max(10_000, (MaxTotalChars - sb.Length) / (scope.Topics.Count - i));
+            var pack = BuildTopicStarterPack(scope.ForTopic(topic), share, sb.ToString());
             if (string.IsNullOrEmpty(pack)) continue;
             sb.AppendLine($"# Konu: {topic.Label}").AppendLine().AppendLine(pack).AppendLine();
         }
         return sb.Length == 0 ? null : sb.ToString();
     }
 
-    /// <summary>Birden çok konu seçildiğinde başlangıç paketlerinin toplam üst sınırı (karakter).</summary>
-    private const int MaxMultiTopicPackChars = 240_000;
-    private const int MinMultiTopicPackChars = 50_000;
-
-    private string? BuildTopicStarterPack(AnalysisScope scope, int maxChars) =>
-        scope.Topic?.IsConcept == true ? BuildConceptPack(scope, scope.Topic, maxChars) :
+    private string? BuildTopicStarterPack(AnalysisScope scope, int maxChars, string alreadySent = "") =>
+        scope.Topic?.IsConcept == true ? BuildConceptPack(scope, scope.Topic, maxChars, ParseCovered(alreadySent)) :
         scope.EntryTargets.Count == 0 ? null : Build("", scope, "Başlangıç kod paketi",
             "Aşağıdaki kod parçaları, seçilen konunun giriş noktasından başlayarak kod haritasıyla bulunan akış ve kontrol " +
-            "metotlarıdır; program tarafından doğrudan dosyalardan kesildi. Satır numaraları günceldir.", maxChars: maxChars);
+            "metotlarıdır; program tarafından doğrudan dosyalardan kesildi. Satır numaraları günceldir.",
+            ParseCovered(alreadySent), alreadySent, maxChars);
 
     public string Build(string draft, AnalysisScope scope) => Build(draft, scope, "Kanıt paketi",
         "Aşağıdaki kod parçaları, taslaktaki referanslar ve kod haritası kullanılarak program tarafından doğrudan " +
@@ -157,33 +162,59 @@ public sealed partial class EvidenceBuilder(CodeTools tools, CodeMapService code
         var rulesOnly = draft.Length == 0 && scope.Topic?.ValidationsOnly == true;
         var screenOnly = draft.Length == 0 && scope.Topic?.ScreenOnly == true;
         var queries = current?.Queries;
+        var checks = CheckFilter.For(scope.Topic);
+        var flowFilter = draft.Length == 0 && !string.IsNullOrWhiteSpace(scope.Topic?.FlowFilterPattern)
+            ? new Regex(scope.Topic!.FlowFilterPattern!) : null;
 
         // 1) Akış ağaçları: taslaktaki ve kapsamdaki adresler
         var routes = RouteRegex().Matches(draft).Select(m => m.Value)
-            .Concat(scope.EntryTargets.Select(e => e.Target))   // adres veya Sinif.Metot (ör. zamanlanmış görev)
+            .Concat(FlowTargets(scope))   // adres veya Sinif.Metot (ör. zamanlanmış görev)
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Take(5)
+            .Take(scope.Topic is { HasOwnEntry: false } ? MaxBranchFlowRoutes : MaxFlowRoutes)
             .ToList();
 
         if (queries != null && !draftOnly)
         {
             foreach (var route in routes)
             {
-                var trace = queries.Trace(route, FlowTextDepth);
+                var trace = queries.Trace(route, checks != null ? CheckBranchTextDepth : FlowTextDepth);
                 if (trace.Contains("bulunamadı")) continue;
                 var header = $"### Akış: {route}";
+                if (flowFilter != null)
+                {
+                    // Süzgeçli konuda (ör. dönüşüm) tam ağaç yazılmaz (çok büyük ve çoğu ilgisiz); dizin yolu gösterir.
+                    AddFilteredFlowMethods(queries, route, flowFilter, scope.Topic!.ExcludePattern, ranges, flowText);
+                    foreach (var screen in queries.ScreensFor(route).DistinctBy(s => (s.Repo, s.File)).Take(3))
+                        AddJsValidationFunctions(screen.Repo, screen.File, ranges);
+                    continue;
+                }
                 if (alreadySent == null || !alreadySent.Contains(header, StringComparison.Ordinal))
                     flowText.AppendLine(header).AppendLine("```").AppendLine(Truncate(trace, 20_000)).AppendLine("```");
 
                 // Akıştaki doğrulama metotları (BFF ve HTTP ile çağrılan Sourcing katmanı).
                 // Kapsam seçiliyse diğer ihale tiplerine ait metotlar alınmaz.
-                var flowMethods = screenOnly ? [] : queries.TraceMethods(route, FlowMethodDepth)
+                var allChecks = screenOnly ? [] : queries.TraceMethods(route, FlowMethodDepth)
                     .Where(m => ValidationNameRegex().IsMatch(m.Name))
                     .Where(m => !scope.HasFileScope || scope.Files.Contains($"{m.Repo}|{m.File}"))
+                    .ToList();
+                var flowMethods = allChecks
+                    .Where(m => checks == null || checks.Matches(m, tools.ReadLines(m.Repo, m.File)))
                     .Take(rulesOnly ? MaxRuleValidationMethods : MaxFlowValidationMethods)
                     .ToList();
                 foreach (var m in flowMethods)
                     ranges.Add(new Range(m.Repo, m.File, m.StartLine, m.EndLine, $"akıştaki kontrol metodu {m.Type}.{m.Name}"));
+
+                if (checks != null && draft.Length == 0)
+                {
+                    // Alt dal: dışarıda kalan kontrollerin yalnızca yeri yazılır; model gerekirse oradan okur.
+                    var others = allChecks.Except(flowMethods).ToList();
+                    if (others.Count > 0)
+                    {
+                        flowText.AppendLine($"### Aynı akışın bu konu dışındaki kontrolleri ({others.Count}; gövdeleri bu konuda verilmedi)");
+                        foreach (var m in others) flowText.AppendLine($"- {m.Type}.{m.Name} — {m.Repo}/{m.File}:{m.StartLine}-{m.EndLine}");
+                        flowText.AppendLine();
+                    }
+                }
 
                 if (rulesOnly)
                 {
@@ -216,6 +247,8 @@ public sealed partial class EvidenceBuilder(CodeTools tools, CodeMapService code
                     .Select(id => methodsById[id])
                     .Where(t => !scope.HasFileScope || scope.Files.Contains($"{t.Repo}|{t.File}"))
                     .Where(t => !IsHelperNoise(t.Name) && t.Type != "ResourceHelper")
+                    // Alt dalda başka bir dalın kontrolü yardımcı olarak geri gelmesin; yeri zaten listelendi.
+                    .Where(t => checks == null || !ValidationNameRegex().IsMatch(t.Name) && checks.ExcludeName?.IsMatch(t.Name) != true)
                     .Take(MaxHelperMethods);
                 foreach (var h in helpers)
                     ranges.Add(new Range(h.Repo, h.File, h.StartLine, h.EndLine, $"yardımcı metot {h.Type}.{h.Name}", Priority: 1));
@@ -293,7 +326,8 @@ public sealed partial class EvidenceBuilder(CodeTools tools, CodeMapService code
     /// satırlar da eklenir. Toplam boyut <see cref="TopicDefinition.MaxPackChars"/> ile sınırlıdır.
     /// İhale tipi seçilmemişse (kapsam yoksa) null döner: tüm repolarda bu arama çok geniş olur.
     /// </summary>
-    private string? BuildConceptPack(AnalysisScope scope, TopicDefinition topic, int maxChars = MaxTotalChars)
+    private string? BuildConceptPack(AnalysisScope scope, TopicDefinition topic, int maxChars = MaxTotalChars,
+        Dictionary<(string Repo, string Path), List<(int A, int B)>>? covered = null)
     {
         var current = codeMap.Current;
         if (current == null || !scope.HasFileScope) return null;
@@ -387,7 +421,7 @@ public sealed partial class EvidenceBuilder(CodeTools tools, CodeMapService code
             $"Seçilen kavram konusu: **{topic.Label}** (koddaki adları: `{topic.SymbolPattern}`). Aşağıda seçili ihale tipinin " +
             "kodunda bu adların geçtiği metotlar var; program tarafından kod haritası ve dosyalardan kesildi, satır numaraları " +
             "günceldir. Uzun metotlardan yalnızca kavramın geçtiği satırlar ve çevresi alındı; gerekirse read_method ile tamamını oku.",
-            index.ToString(), ranges, maxChars: maxChars + index.Length);
+            index.ToString(), ranges, covered, maxChars + index.Length);
     }
 
     /// <summary>
@@ -415,6 +449,75 @@ public sealed partial class EvidenceBuilder(CodeTools tools, CodeMapService code
                   "geçişlerin bu tipi kapsayıp kapsamadığını (ihale tipi koşulları) kontrol et; kapsamıyorsa cevap \"yok\"tur.");
         sb.AppendLine();
         return sb.ToString();
+    }
+
+    private const int MaxFilteredFlowMethods = 40;
+
+    /// <summary>
+    /// Akış süzgeci: giriş noktasından aşağı izlenen metotlardan gövdesinde süzgeç ifadesi geçenler (kapsam dosyalarıyla
+    /// sınırlanmaz; dönüşüm hedef tipin koduna uzanır). Kısa metotlar bütün, uzunlardan yalnızca eşleşen satırlar.
+    /// </summary>
+    private void AddFilteredFlowMethods(Queries queries, string route, Regex filter, string? excludePattern,
+        List<Range> ranges, StringBuilder flowText)
+    {
+        var exclude = string.IsNullOrWhiteSpace(excludePattern) ? null : new Regex(excludePattern);
+        var hits = new List<(MethodNode M, List<int> Lines)>();
+        foreach (var m in queries.TraceMethods(route, FlowMethodDepth))
+        {
+            if (hits.Count >= MaxFilteredFlowMethods) break;
+            if (IsHelperNoise(m.Name) || exclude?.IsMatch($"{m.Type}.{m.Name}") == true) continue;
+            var lines = tools.ReadLines(m.Repo, m.File);
+            if (lines == null) continue;
+            var matchLines = new List<int>();
+            for (var i = Math.Max(1, m.StartLine); i <= Math.Min(lines.Length, m.EndLine); i++)
+                if (filter.IsMatch(lines[i - 1])) matchLines.Add(i);
+            if (matchLines.Count > 0) hits.Add((m, matchLines));
+        }
+
+        flowText.AppendLine($"### {route} akışında `{filter}` geçen metotlar ({hits.Count})");
+        foreach (var (m, lines) in hits)
+        {
+            flowText.AppendLine($"- {m.Type}.{m.Name} — {m.Repo}/{m.File}:{m.StartLine}-{m.EndLine} ({lines.Count} yerde)");
+            if (m.EndLine - m.StartLine + 1 <= ConceptWholeMethodLines)
+                ranges.Add(new Range(m.Repo, m.File, m.StartLine, m.EndLine, $"akışta süzgeçle bulunan {m.Type}.{m.Name}"));
+            else
+                ranges.AddRange(WindowRanges(m, lines));
+        }
+        flowText.AppendLine();
+    }
+
+    /// <summary>
+    /// Akışı açılacak giriş noktaları. Kavram konusunun metot karşılıkları yalnızca modele yol gösterir (bağlam metninde);
+    /// kavramın kodu kendi paketindedir, akışları ayrıca açmak doğrulama paketini gereksiz büyütür.
+    /// </summary>
+    private static IEnumerable<string> FlowTargets(AnalysisScope scope)
+    {
+        var hintOnly = scope.Topics.Where(t => t.IsConcept && t.Entries.Length > 0)
+            .SelectMany(t => scope.EntryTargetsByTopic.GetValueOrDefault(t.Id, [])).Select(e => e.Target)
+            .Except(scope.Topics.Where(t => !t.IsConcept)
+                .SelectMany(t => scope.EntryTargetsByTopic.GetValueOrDefault(t.Id, [])).Select(e => e.Target))
+            .ToHashSet();
+        return scope.EntryTargets.Select(e => e.Target).Where(t => !hintOnly.Contains(t));
+    }
+
+    /// <summary>Alt dalın kontrol seçimi (<see cref="TopicDefinition.CheckPattern"/> / <see cref="TopicDefinition.CheckExcludePattern"/>).</summary>
+    private sealed record CheckFilter(Regex? Include, Regex? ExcludeName)
+    {
+        public static CheckFilter? For(TopicDefinition? topic) =>
+            string.IsNullOrWhiteSpace(topic?.CheckPattern) && string.IsNullOrWhiteSpace(topic?.CheckExcludePattern) ? null
+                : new CheckFilter(
+                    string.IsNullOrWhiteSpace(topic.CheckPattern) ? null : new Regex(topic.CheckPattern),
+                    string.IsNullOrWhiteSpace(topic.CheckExcludePattern) ? null : new Regex(topic.CheckExcludePattern));
+
+        public bool Matches(MethodNode m, string[]? lines)
+        {
+            if (ExcludeName?.IsMatch(m.Name) == true) return false;
+            if (Include == null || Include.IsMatch(m.Name)) return true;
+            if (lines == null) return false;
+            for (var i = Math.Max(1, m.StartLine); i <= Math.Min(lines.Length, m.EndLine); i++)
+                if (Include.IsMatch(lines[i - 1])) return true;
+            return false;
+        }
     }
 
     /// <summary>Uzun metottan: imza satırları + kavramın geçtiği satırların çevresi.</summary>

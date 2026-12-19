@@ -289,6 +289,51 @@ public sealed class TopicDefinition
     /// </summary>
     public string[] Aliases { get; set; } = [];
 
+    // ---------------- Ağaçtaki yeri ----------------
+
+    /// <summary>
+    /// Üst dal(lar). Boşsa konu kök daldır. Tüm ailelerde ortak konuda (ör. süreç raporu) her aile için bir üst dal
+    /// yazılır; seçili tipin ailesine uyan kullanılır.
+    /// </summary>
+    public string[] Parents { get; set; } = [];
+
+    /// <summary>Kök dalın tarafı: "Alıcı", "Tedarikçi" veya "Ekransız". Alt dallar üst dalınkini alır.</summary>
+    public string? Side { get; set; }
+
+    /// <summary>
+    /// Konunun ekranda göründüğü tipler (<see cref="ScopeDefinition.Id"/>). Boşsa ailedeki tüm tipler. Listede olmayan
+    /// tipte dal menüde çıkmaz ve önerilmez; ama eski onaylı cevaplar yeniden sorulabilsin diye konu yine de çözülür.
+    /// </summary>
+    public string[] ScopeIds { get; set; } = [];
+
+    public bool VisibleIn(ScopeDefinition? scope) =>
+        AppliesTo(scope) && (ScopeIds.Length == 0 || scope == null || ScopeIds.Contains(scope.Id, StringComparer.Ordinal));
+
+    // ---------------- Metot karşılıkları ----------------
+
+    /// <summary>
+    /// Dalın metot karşılıkları, önem sırasıyla (tam eşleşen düzenli ifadeler): "Metot" seçili tipin controller'larında,
+    /// "Sinif.Metot" tipten bağımsız aranır (tiplere ortak controller'lar, dönüşümde hedef tipin Create metodu);
+    /// "{Tip}BidController\.Metot" seçili tipin yalnızca o controller'ında.
+    /// Üst dalda hiçbir giriş kalıbı yoksa alt dalların metotları sırayla kullanılır.
+    /// </summary>
+    public string[] Entries { get; set; } = [];
+
+    /// <summary>
+    /// Akıştaki kontrollerden yalnızca adında ya da gövdesinde bu ifade geçenler pakete girer (ör. teklif göndermenin
+    /// "Baz fiyat kontrolü" dalı). Giriş zinciri (işlemin iskeleti) her zaman kalır; diğer kontrollerin yeri listelenir.
+    /// </summary>
+    public string? CheckPattern { get; set; }
+
+    /// <summary>Adında bu ifade geçen kontroller pakete girmez (ayrı dalı olan kontrolleri "Genel akış"tan çıkarır).</summary>
+    public string? CheckExcludePattern { get; set; }
+
+    /// <summary>
+    /// Doluysa akış paketi, kontrol metotları yerine akışta gövdesinde bu ifade geçen metotlardan oluşur; kapsam
+    /// dosyalarıyla sınırlanmaz (ör. dönüşümde kaynak ihaleden kopyalayan dallar: "ParentRef(Type|Id)").
+    /// </summary>
+    public string? FlowFilterPattern { get; set; }
+
     public bool AppliesTo(ScopeDefinition? scope) =>
         Families.Length == 0 || scope == null || Families.Contains(scope.Family, StringComparer.OrdinalIgnoreCase);
 
@@ -318,6 +363,10 @@ public sealed class TopicDefinition
 
     /// <summary>Kavram konusunun başlangıç paketi üst sınırı (karakter; yaklaşık 4 karakter = 1 token).</summary>
     public int MaxPackChars { get; set; } = 60_000;
+
+    /// <summary>Konunun kendi giriş kalıbı var mı (yoksa üst dal, alt dalların metotlarını kullanır).</summary>
+    public bool HasOwnEntry => IsConcept || Entries.Length > 0 || !string.IsNullOrWhiteSpace(ActionPattern)
+                               || !string.IsNullOrWhiteSpace(EntryTypePattern) || !string.IsNullOrWhiteSpace(FocusPathPattern);
 
     public bool IsConcept => !string.IsNullOrWhiteSpace(SymbolPattern);
 

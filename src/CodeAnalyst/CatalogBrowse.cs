@@ -31,7 +31,9 @@ public static class CatalogBrowser
 {
     public const int MaxPageSize = 100;
 
-    public static CatalogBrowseResult Browse(IEnumerable<(CatalogEntry Entry, CatalogFreshness Fresh)> source, CatalogBrowseQuery q)
+    /// <param name="topicIds">Konu süzgecinin kapsadığı dallar (seçilen konu ve altındakiler).</param>
+    public static CatalogBrowseResult Browse(IEnumerable<(CatalogEntry Entry, CatalogFreshness Fresh)> source, CatalogBrowseQuery q,
+        IReadOnlySet<string>? topicIds = null)
     {
         var all = source.ToList();
         var terms = string.IsNullOrWhiteSpace(q.Q) ? [] : QuestionMatcher.SearchTerms(q.Q);
@@ -43,7 +45,7 @@ public static class CatalogBrowser
         // 1) Arama + ihale tipi / konu / onaylayan.
         var matched = all.Where(x =>
             (string.IsNullOrEmpty(q.Scope) || x.Entry.ScopeId == q.Scope) &&
-            (string.IsNullOrEmpty(q.Topic) || x.Entry.AllTopicIds.Contains(q.Topic)) &&
+            (string.IsNullOrEmpty(q.Topic) || x.Entry.AllTopicIds.Any(id => id == q.Topic || topicIds?.Contains(id) == true)) &&
             (string.IsNullOrEmpty(q.ApprovedBy) || string.Equals(x.Entry.ApprovedBy, q.ApprovedBy, StringComparison.OrdinalIgnoreCase)) &&
             (terms.Count == 0 || QuestionMatcher.ContainsAllTerms($"{x.Entry.Question}\n{x.Entry.Answer}\n{x.Entry.Note}\n{x.Entry.ApprovedBy}", terms)))
             .ToList();

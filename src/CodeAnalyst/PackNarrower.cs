@@ -348,9 +348,9 @@ public sealed partial class PackNarrower(
             result.Add(new Feature(stem, stem, code.Count == 0 ? null : new Regex(string.Join("|", code))));
         }
         // Soruda adı geçen kavram konularının koddaki adları (ör. "rezerv" → ReservedPrice|ReservedType).
-        foreach (var t in topics.Where(t => t.SymbolPattern != null && t.AppliesTo(scope.Scope)))
+        foreach (var t in topics.Where(t => (t.SymbolPattern ?? t.CheckPattern) != null && t.AppliesTo(scope.Scope)))
             if (t.Aliases.Any(a => normalizedQuestion.Contains(ScopeGuard.Normalize(a), StringComparison.Ordinal)))
-                result.Add(new Feature("konu:" + t.Id, null, new Regex(t.SymbolPattern!)));
+                result.Add(new Feature("konu:" + t.Id, null, new Regex((t.SymbolPattern ?? t.CheckPattern)!)));
         return result;
     }
 

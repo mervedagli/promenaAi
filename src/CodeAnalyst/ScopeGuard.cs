@@ -19,6 +19,8 @@ public sealed record ScopeMismatch(
 /// </summary>
 public sealed class ScopeGuard(List<ScopeDefinition> scopes, List<ScopeAliasGroup> groups, List<TopicDefinition> topics)
 {
+    private readonly TopicTree _tree = new(topics);
+
     // Dönüşüm soruları (ör. "RFQ'dan dönüştürülen ihalede…") doğal olarak iki tipi birden anar; tip kontrolü yapılmaz.
     private static readonly string[] ConversionWords = ["donust", "donusum", "cevril", "aktarilan"];
 
@@ -38,7 +40,7 @@ public sealed class ScopeGuard(List<ScopeDefinition> scopes, List<ScopeAliasGrou
     /// <summary>Sorudaki ifadelere göre seçili tipe uyan konular (en fazla <paramref name="max"/>; model kullanılmaz).</summary>
     public List<TopicDefinition> SuggestTopics(string question, ScopeDefinition? scope, int max = ScopeService.MaxTopics)
     {
-        var mentioned = MentionedTopicIds(Normalize(question), scope);
+        var mentioned = MostSpecific(MentionedTopicIds(Normalize(question), scope));
         // Soruda geçiş sırasına göre değil ayar sırasına göre; tipe özgü konular ortak konulardan önce.
         return topics.Where(t => mentioned.Contains(t.Id))
             .OrderBy(t => t.Families.Length == 0 ? 1 : 0)
@@ -49,7 +51,7 @@ public sealed class ScopeGuard(List<ScopeDefinition> scopes, List<ScopeAliasGrou
     private ScopeMismatch? CheckNoTopic(string text, ScopeDefinition? scope, IReadOnlyList<TopicDefinition> selected)
     {
         if (selected.Count > 0) return null;
-        var mentioned = MentionedTopicIds(text, scope);
+        var mentioned = MostSpecific(MentionedTopicIds(text, scope));
         var suggested = topics.Where(t => mentioned.Contains(t.Id)).OrderBy(t => t.Families.Length == 0 ? 1 : 0)
             .Take(ScopeService.MaxTopics).ToList();
         return new ScopeMismatch("no-topic",
@@ -78,10 +80,12 @@ public sealed class ScopeGuard(List<ScopeDefinition> scopes, List<ScopeAliasGrou
     {
         if (selected.Count == 0) return null;
         var mentioned = MentionedTopicIds(text, scope);
-        var selectedIds = selected.Select(t => t.Id).ToHashSet();
+        // Aynı daldaki konu (üst ya da alt dal) seçiliyse uyuşur: "Kalem Bilgileri" seçiliyken baz fiyat sorulabilir.
+        var selectedIds = _tree.Branch(selected.Select(t => t.Id));
         if (mentioned.Count == 0 || mentioned.Any(selectedIds.Contains)) return null;
 
-        var suggested = topics.Where(t => mentioned.Contains(t.Id)).Take(3).ToList();
+        var specific = MostSpecific(mentioned);
+        var suggested = topics.Where(t => specific.Contains(t.Id)).Take(3).ToList();
         return new ScopeMismatch("topic",
             $"Sorunuz {string.Join(", ", suggested.Select(t => "“" + t.Label + "”"))} konusuyla ilgili görünüyor; seçtiğiniz " +
             $"konular: {string.Join(", ", selected.Select(t => "“" + t.Label + "”"))}. Soru modele gönderilmedi; " +
@@ -91,13 +95,20 @@ public sealed class ScopeGuard(List<ScopeDefinition> scopes, List<ScopeAliasGrou
 
     private List<string> MentionedTopicIds(string text, ScopeDefinition? scope)
     {
-        var aliases = topics.Where(t => t.AppliesTo(scope))
-            .SelectMany(t => t.Aliases.Select(a => (Alias: Normalize(a), Ids: new HashSet<string> { t.Id })))
+        // Aynı ifade birden çok dalda olabilir (ör. baz fiyat: kalem adımı ve teklif kontrolü); hepsi sayılır.
+        var aliases = topics.Where(t => t.VisibleIn(scope))
+            .SelectMany(t => t.Aliases.Select(a => (Alias: Normalize(a), t.Id)))
             .Where(x => x.Alias.Length > 0)
+            .GroupBy(x => x.Alias)
+            .Select(g => (Alias: g.Key, Ids: g.Select(x => x.Id).ToHashSet()))
             .OrderByDescending(x => x.Alias.Length)
             .ToList();
         return FindMentions(text, aliases).SelectMany(s => s).Distinct().ToList();
     }
+
+    /// <summary>Alt dalı da anılan üst dal önerilmez: alt dalın paketi daha küçük ve soruya daha yakındır.</summary>
+    private List<string> MostSpecific(List<string> ids) =>
+        ids.Where(id => !_tree.WithDescendants([id]).Any(d => d != id && ids.Contains(d))).ToList();
 
     /// <summary>Uzun ifadeden kısaya: eşleşen bölge işaretlenir, içindeki kısa ifadeler ayrıca sayılmaz.</summary>
     private static List<HashSet<string>> FindMentions(string text, List<(string Alias, HashSet<string> Ids)> aliases)

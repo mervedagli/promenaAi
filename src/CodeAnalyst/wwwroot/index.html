@@ -84,11 +84,28 @@
     .topic-btn .count { background: var(--accent); color: var(--accent-text); border-radius: 10px; padding: 0 7px; font-size: 12px; font-weight: 600; }
     .topic-btn .caret { color: var(--muted); }
     .topic-menu {
-      position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; right: 0; max-height: 360px; overflow-y: auto;
+      position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; right: 0; max-height: 460px; display: flex; flex-direction: column; overflow: hidden;
       background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 8px;
       box-shadow: 0 8px 24px rgba(0,0,0,.18); padding: 6px 0;
     }
+    .topic-menu[hidden] { display: none; }
+    .topic-menu .list { position: relative; flex: 1; min-height: 0; overflow-y: auto; }
+    .topic-menu .find { flex: none; display: flex; align-items: center; gap: 8px; margin: 4px 10px 6px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; color: var(--muted); }
+    .topic-menu .find:focus-within { border-color: var(--accent); }
+    .topic-menu .find svg { flex: none; width: 16px; height: 16px; }
+    .topic-menu .find input { flex: 1; min-width: 0; width: auto; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: 14px; padding: 8px 0; min-height: 0; box-shadow: none; }
+    .topic-menu .none { padding: 14px 16px; color: var(--muted); font-size: 14px; }
     .topic-menu .grp { font-size: 12px; font-weight: 600; color: var(--muted); padding: 8px 12px 4px; text-transform: uppercase; letter-spacing: .03em; }
+    .topic-menu .node { display: flex; align-items: center; padding-left: calc(6px + var(--d) * 20px); }
+    .topic-menu .node:hover { background: var(--code-bg); }
+    .topic-menu .node.root > label.opt { font-weight: 600; }
+    .topic-menu button.branch { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; background: none; color: var(--text); font-size: 14px; font-weight: inherit; text-align: left; border-radius: 6px; }
+    .topic-menu .node.root > button.branch { font-weight: 600; }
+    .topic-menu button.branch svg { flex: none; width: 16px; height: 16px; color: var(--muted); transition: transform .12s; }
+    .topic-menu button.branch[aria-expanded="true"] svg { transform: rotate(90deg); }
+    .topic-menu button.branch:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+    .topic-menu .node label.opt { flex: 1; min-width: 0; padding: 6px 12px 6px 8px; }
+    .topic-menu .inside { background: var(--accent); color: var(--accent-text); border-radius: 10px; padding: 0 7px; font-size: 12px; font-weight: 600; }
     .topic-menu label.opt { display: flex; flex-direction: row; align-items: center; gap: 8px; padding: 6px 12px; font-size: 14px; color: var(--text); cursor: pointer; flex: none; }
     .topic-menu label.opt:hover { background: var(--code-bg); }
     .topic-menu label.opt.off { opacity: .45; cursor: default; }
@@ -719,7 +736,11 @@
             <span class="sum" id="topicSummary"></span><span class="count" id="topicCount" hidden></span>
             <span class="caret" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
           </button>
-          <div id="topicMenu" class="topic-menu" hidden role="listbox" aria-multiselectable="true"></div>
+          <div id="topicMenu" class="topic-menu" hidden>
+            <div class="find"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+              <input type="search" id="topicSearch" placeholder="Konu ara" aria-label="Konu ara" autocomplete="off" spellcheck="false"></div>
+            <div id="topicList" class="list"></div>
+          </div>
         </div>
       </div>
     </div>
@@ -877,39 +898,113 @@
   // (ihale / RFQ / RFI) göre süzülür.
   const topicBtn = document.getElementById("topicBtn");
   const topicMenu = document.getElementById("topicMenu");
+  const topicList = document.getElementById("topicList");
+  const topicSearch = document.getElementById("topicSearch");
   const mismatchEl = document.getElementById("mismatch");
   let allScopes = [], allTopics = [], maxTopics = 3, selectedTopics = [];
-  // Konular süreç türüne göre süzülür; tür seçilmeden konu listesi boştur.
+  // Konular ekran yerleşimine göre bir ağaçtır (üst dal da seçilebilir). Seçili tipte olmayan dal menüde görünmez;
+  // ama o dalda onaylanmış eski bir kayıttan gelindiyse (Tekrar sor) konu seçili kalır.
   const scopeFamily = () => familyEl.value || null;
   const topicsForScope = () => !scopeFamily() ? []
     : allTopics.filter((t) => !t.families?.length || t.families.includes(scopeFamily()));
+  const visibleTopics = () => topicsForScope().filter((t) => !t.scopeIds?.length || !scopeEl.value || t.scopeIds.includes(scopeEl.value));
   const topicIds = () => [...selectedTopics];
-  const topicLabel = (id) => allTopics.find((t) => t.id === id)?.label || id;
+  const openBranches = new Set();   // menüde açık olan üst dallar
+  const topicById = (id) => allTopics.find((t) => t.id === id);
+  // Ortak konunun (süreç raporu) her ailede ayrı üst dalı vardır; seçili aileye uyan kullanılır.
+  const topicParent = (t) => (t?.parents || []).map(topicById)
+    .find((p) => p && (!p.families?.length || !scopeFamily() || p.families.includes(scopeFamily()))) || null;
+  function topicAncestors(t) {
+    const out = [];
+    for (let p = topicParent(t); p && !out.includes(p); p = topicParent(p)) out.unshift(p);
+    return out;
+  }
+  const topicPath = (id) => {
+    const t = topicById(id);
+    if (!t) return id;
+    const line = [...topicAncestors(t), t];
+    return [line[0].side, ...line.map((x) => x.label)].filter(Boolean).join(" › ");
+  };
+  // Aynı adlı dallar ("Loglar", "Belgeler") taraf adıyla ayrılır.
+  const topicLabel = (id) => {
+    const t = topicById(id);
+    if (!t) return id;
+    if (!topicsForScope().some((x) => x.id !== id && x.label === t.label)) return t.label;
+    const side = [...topicAncestors(t), t][0].side;
+    return side ? `${t.label} (${side})` : t.label;
+  };
+
+  // Yalnızca en alttaki konular seçilir (paket küçük kalsın); üst dallar menüyü açıp kapatır. Bir dal, altındakilerin
+  // hiçbiri seçili tipte yoksa kendisi en alt konudur (ör. Hollanda'da "Teklif gönderme").
+  const isBranch = (t) => visibleTopics().some((x) => topicParent(x) === t);
 
   function setTopics(ids) {
-    const valid = new Set(topicsForScope().map((t) => t.id));
-    selectedTopics = [...new Set((ids || []).filter((id) => valid.has(id)))].slice(0, maxTopics);
+    const wanted = topicsForScope().filter((t) => (ids || []).includes(t.id));
+    const branches = wanted.filter(isBranch);
+    selectedTopics = [...new Set(ids || [])].filter((id) => wanted.some((t) => t.id === id && !branches.includes(t))).slice(0, maxTopics);
+    // Üst dal istenirse (eski onaylı kayıt) seçilmez, menüde açık gelir.
+    for (const t of branches) openBranches.add(t.id);
+    for (const t of wanted) for (const p of topicAncestors(t)) openBranches.add(p.id);
     renderTopicMenu();
   }
+  // Önerilen konu üst dalsa seçilmez: menü o dal açık olarak gösterilir.
+  function openBranch(id) {
+    topicSearch.value = "";
+    const t = topicById(id);
+    for (const p of [...topicAncestors(t), t]) openBranches.add(p.id);
+    renderTopicMenu();
+    toggleTopicMenu(true);
+    const el = topicMenu.querySelector(`[data-toggle="${CSS.escape(id)}"]`);
+    if (el) { topicList.scrollTop = el.offsetTop - 12; el.focus({ preventScroll: true }); }
+  }
+
+  // Tip değişince yeni tipte olmayan dallar (ör. Hollanda'da baz fiyat) seçimden çıkar.
+  const keepVisibleTopics = () => setTopics(selectedTopics.filter((id) => visibleTopics().some((t) => t.id === id)));
+
+  // Büyük/küçük harf ve Türkçe karakter farkı gözetilmez ("sure uzat" → "süre uzat").
+  const foldTr = (x) => x.toLocaleLowerCase("tr").replace(/ı/g, "i").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
   function renderTopicMenu() {
-    // Tipe özgü konular önce, tüm tiplerde ortak olanlar (süreç raporu, orta katman) sonra.
-    const list = topicsForScope().sort((a, b) => (a.families?.length ? 0 : 1) - (b.families?.length ? 0 : 1));
-    const full = selectedTopics.length >= maxTopics;
-    let html = "";
-    // İki grup: akışlar (bir işlemin adımları) ve kavramlar (birden çok akışı kesen kurallar).
-    for (const [label, items] of [["Akışlar", list.filter((t) => !t.concept)], ["Kavramlar", list.filter((t) => t.concept)]]) {
-      if (items.length === 0) continue;
-      html += `<div class="grp">${label}</div>`;
-      for (const t of items) {
-        const on = selectedTopics.includes(t.id);
-        html += `<label class="opt${!on && full ? " off" : ""}" role="option" aria-selected="${on}">` +
-          `<input type="checkbox" value="${escapeHtml(t.id)}"${on ? " checked" : ""}${!on && full ? " disabled" : ""}> ${escapeHtml(t.label)}</label>`;
-      }
+    // Arama: yazılan her kelime konunun ekran yolunda ya da eş anlamlılarında geçmeli; bulunanlar üst dallarıyla gösterilir.
+    const words = foldTr(topicSearch.value).split(/\s+/).filter(Boolean);
+    let list = visibleTopics();
+    if (words.length) {
+      const hits = list.filter((t) => !isBranch(t)).filter((t) => {
+        const text = foldTr([topicPath(t.id), ...(t.aliases || [])].join(" "));
+        return words.every((w) => text.includes(w));
+      });
+      const keep = new Set(hits.flatMap((t) => [t, ...topicAncestors(t)]));
+      list = list.filter((t) => keep.has(t));
     }
-    html += `<div class="foot"><span>${full ? `En fazla ${maxTopics} konu seçilebilir.` : `En az 1, en fazla ${maxTopics} konu seçin.`}</span>` +
+    const full = selectedTopics.length >= maxTopics;
+    const scrollTop = topicList.scrollTop;
+    let html = "";
+    const row = (t, depth) => {
+      const kids = list.filter((x) => topicParent(x) === t);
+      const on = selectedTopics.includes(t.id), open = words.length > 0 || openBranches.has(t.id);
+      if (kids.length) {
+        const inside = open ? 0 : selectedTopics.filter((x) => topicAncestors(topicById(x)).includes(t)).length;
+        html += `<div class="node${depth === 0 ? " root" : ""}" style="--d:${depth}">` +
+          `<button type="button" class="branch" data-toggle="${escapeHtml(t.id)}" aria-expanded="${open}">` +
+          `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>` +
+          `<span>${escapeHtml(t.label)}</span>${inside ? `<span class="inside" title="Bu dalda seçili konu">${inside}</span>` : ""}</button></div>`;
+      } else {
+        const off = !on && full;
+        html += `<div class="node${depth === 0 ? " root" : ""}" style="--d:${depth}"><label class="opt${off ? " off" : ""}">` +
+          `<input type="checkbox" value="${escapeHtml(t.id)}"${on ? " checked" : ""}${off ? " disabled" : ""}> <span>${escapeHtml(t.label)}</span></label></div>`;
+      }
+      if (open) kids.forEach((k) => row(k, depth + 1));
+    };
+    const roots = list.filter((t) => !topicParent(t));
+    for (const side of [...new Set(roots.map((t) => t.side || ""))]) {
+      if (side) html += `<div class="grp">${escapeHtml(side)}</div>`;
+      roots.filter((t) => (t.side || "") === side).forEach((t) => row(t, 0));
+    }
+    if (words.length && !list.length) html += `<div class="none" role="status">“${escapeHtml(topicSearch.value.trim())}” için konu bulunamadı.</div>`;
+    html += `<div class="foot"><span>${full ? `En fazla ${maxTopics} konu seçilebilir.` : `En alttaki konulardan en fazla ${maxTopics} tane seçin.`}</span>` +
       `<button type="button" data-clear${selectedTopics.length ? "" : " hidden"}>Temizle</button></div>`;
-    topicMenu.innerHTML = html;
+    topicList.innerHTML = html;
+    topicList.scrollTop = scrollTop;
     const sum = document.getElementById("topicSummary");
     const names = selectedTopics.map(topicLabel);
     sum.innerHTML = names.length
@@ -918,7 +1013,7 @@
       : scopeFamily() ? "Konu seçin" : "Önce süreç türü seçin";
     topicBtn.disabled = !scopeFamily();
     sum.classList.toggle("empty", names.length === 0);
-    topicBtn.title = names.join("\n");
+    topicBtn.title = selectedTopics.map(topicPath).join("\n");
     const count = document.getElementById("topicCount");
     count.hidden = names.length < 2;
     count.textContent = names.length;
@@ -954,8 +1049,8 @@
     // Konu seçildikten sonra da, yer varsa (en fazla maxTopics) seçilmemiş öneriler eklenebilir.
     const room = selectedTopics.length < maxTopics;
     const chips = !room ? [] : suggestedTopics
-      .filter((id) => !selectedTopics.includes(id) && topicsForScope().some((t) => t.id === id))
-      .map((id) => `<button type="button" class="chip" data-topic="${escapeHtml(id)}">+ ${escapeHtml(topicLabel(id))}</button>`);
+      .filter((id) => !selectedTopics.includes(id) && visibleTopics().some((t) => t.id === id))
+      .map((id) => `<button type="button" class="chip" data-topic="${escapeHtml(id)}" title="${escapeHtml(topicPath(id))}">${isBranch(topicById(id)) ? `${escapeHtml(topicLabel(id))} ›` : `+ ${escapeHtml(topicLabel(id))}`}</button>`);
     if (selectedTopics.length > 0) {
       topicSuggestEl.innerHTML = chips.length ? `<span>Sorunuza uygun diğer konular:</span>${chips.join("")}` : "";
       topicSuggestEl.hidden = chips.length === 0;
@@ -968,6 +1063,7 @@
 
   function toggleTopicMenu(open) {
     const show = open ?? topicMenu.hidden;
+    if (topicMenu.hidden === show && topicSearch.value) { topicSearch.value = ""; renderTopicMenu(); }   // her açılışta tüm ağaç
     topicMenu.hidden = !show;
     topicBtn.setAttribute("aria-expanded", String(show));
   }
@@ -979,14 +1075,27 @@
       return;
     }
     toggleTopicMenu();
+    // Dokunmatik ekranda klavye kendiliğinden açılmasın.
+    if (!topicMenu.hidden && matchMedia("(pointer: fine)").matches) topicSearch.focus({ preventScroll: true });
   });
+  topicSearch.addEventListener("input", () => { topicList.scrollTop = 0; renderTopicMenu(); });
   topicMenu.addEventListener("change", (e) => {
     const box = e.target.closest("input[type=checkbox]");
     if (!box) return;
-    setTopics(box.checked ? [...selectedTopics, box.value] : selectedTopics.filter((id) => id !== box.value));
+    if (box.checked) setTopics([...selectedTopics, box.value]); else setTopics(selectedTopics.filter((id) => id !== box.value));
     onSelectionChange();
   });
   topicMenu.addEventListener("click", (e) => {
+    const twist = e.target.closest("[data-toggle]");
+    if (twist) {
+      const id = twist.dataset.toggle;
+      if (topicSearch.value.trim()) return;   // arama sonuçlarında dallar hep açıktır
+      if (!openBranches.delete(id)) openBranches.add(id);
+      e.stopPropagation();   // menü yeniden çizilir; dışarı tıklanmış sayılıp kapanmasın
+      renderTopicMenu();
+      topicMenu.querySelector(`[data-toggle="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+      return;
+    }
     if (!e.target.closest("[data-clear]")) return;
     setTopics([]);
     onSelectionChange();
@@ -994,11 +1103,13 @@
   document.getElementById("topicSuggest").addEventListener("click", (e) => {
     const chip = e.target.closest("button[data-topic]");
     if (!chip) return;
+    if (isBranch(topicById(chip.dataset.topic))) { e.stopPropagation(); openBranch(chip.dataset.topic); return; }
     setTopics([...selectedTopics, chip.dataset.topic]);
     onSelectionChange();
   });
   document.addEventListener("click", (e) => { if (!e.target.closest(".topic-picker")) toggleTopicMenu(false); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !topicMenu.hidden) { toggleTopicMenu(false); topicBtn.focus(); } });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !topicMenu.hidden && e.target === topicSearch && topicSearch.value) { e.preventDefault(); topicSearch.value = ""; renderTopicMenu(); return; }
+    if (e.key === "Escape" && !topicMenu.hidden) { toggleTopicMenu(false); topicBtn.focus(); } });
 
   const catalogEl = document.getElementById("catalog");
   const approveEl = document.getElementById("approve");
@@ -1226,8 +1337,8 @@
     scheduleSuggest();
   }
   // Tip değişince başka aileye ait (ör. RFQ'da olmayan) konular seçimden düşer.
-  scopeEl.addEventListener("change", () => { setTopics(selectedTopics); onSelectionChange(); });
-  familyEl.addEventListener("change", () => { fillScopes(); setTopics(selectedTopics); onSelectionChange(); });
+  scopeEl.addEventListener("change", () => { keepVisibleTopics(); onSelectionChange(); });
+  familyEl.addEventListener("change", () => { fillScopes(); keepVisibleTopics(); onSelectionChange(); });
 
   function markActiveEntry() {
     for (const li of catalogEl.querySelectorAll("li[data-key]")) {
@@ -2318,25 +2429,33 @@
       const label = allScopes.find((s) => s.id === m.suggestedScopeId)?.label || m.suggestedScopeId;
       acts.push(`<button type="button" data-act="scope">Tipi “${escapeHtml(label)}” yap ve sor</button>`);
     }
-    const sugg = (m.suggestedTopicIds || []).filter((id) => !selectedTopics.includes(id));
+    const suggested = (m.suggestedTopicIds || []).filter((id) => topicById(id) && !selectedTopics.includes(id));
+    const branches = suggested.filter((id) => isBranch(topicById(id)));   // alt konusu seçilecek dallar
+    const sugg = suggested.filter((id) => !branches.includes(id));
+    const branchActs = branches.map((id) => `<button type="button" class="chip" data-act="branch" data-topic="${escapeHtml(id)}">${escapeHtml(topicLabel(id))} alt konularını göster</button>`);
     if (m.kind === "no-topic") {
       // Konu seçilmedi: önerilen her konu tek tıkla seçilip soru gönderilebilir; yoksa konu menüsü açılır.
       for (const id of sugg) acts.push(`<button type="button" class="chip" data-act="pick" data-topic="${escapeHtml(id)}">${escapeHtml(topicLabel(id))} seç ve sor</button>`);
+      acts.push(...branchActs);
       if (sugg.length > 1) acts.push(`<button type="button" data-act="add">Hepsini seç ve sor</button>`);
       acts.push(`<button type="button" class="sec" data-act="menu">Konu listesini aç</button>`);
-    } else if (sugg.length) {
+    } else if (suggested.length) {
+      acts.push(...branchActs);
+      if (sugg.length) {
       const names = sugg.map(topicLabel).map((n) => "“" + n + "”").join(", ");
       if (selectedTopics.length + sugg.length <= maxTopics)
         acts.push(`<button type="button" data-act="add">${escapeHtml(names)} ekle ve sor</button>`);
       acts.push(`<button type="button" class="${acts.length ? "sec" : ""}" data-act="replace">Konuyu ${escapeHtml(names)} yap ve sor</button>`);
+      }
     }
     mismatchEl.innerHTML = `<div>${escapeHtml(m.message || "Soru seçiminizle uyuşmuyor.")}</div>` +
       (acts.length ? `<div class="acts">${acts.join("")}</div>` : "");
     mismatchEl.hidden = false;
     setBusy(false, "");
     mismatchEl.querySelectorAll("button[data-act]").forEach((b) => b.addEventListener("click", () => {
+      if (b.dataset.act === "branch") { hideMismatch(); setTimeout(() => openBranch(b.dataset.topic)); return; }
       if (b.dataset.act === "menu") { hideMismatch(); toggleTopicMenu(true); topicBtn.focus(); return; }
-      if (b.dataset.act === "scope") { selectScope(m.suggestedScopeId); setTopics(selectedTopics); }
+      if (b.dataset.act === "scope") { selectScope(m.suggestedScopeId); keepVisibleTopics(); }
       else if (b.dataset.act === "pick") setTopics([b.dataset.topic]);
       else if (b.dataset.act === "add") setTopics([...selectedTopics, ...sugg]);
       else setTopics(sugg);
