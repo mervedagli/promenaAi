@@ -344,7 +344,8 @@ Benzerlik hem soru metnine hem onaylı cevabın analist bölümüne bakılarak h
 - Birebir aynı soru → onaylı cevap doğrudan açılır.
 - Benzerliği `Catalog:AutoOpenThreshold` (varsayılan 0,75) üstünde ve kodu değişmemiş kayıt → doğrudan açılır; üstte
   eşleşen soru, benzerlik oranı, diğer benzer kurallar ve "Bu değil, modele sor" düğmesi görünür.
-- %50 üstü benzerlikteki diğer kayıtlar → öneri listesi.
+- Benzerliği `Catalog:SuggestThreshold` (varsayılan 0,60) ve üstündeki diğer kayıtlar → öneri listesi. Altındakiler ne soru
+  yazılırken ne "Sor"a basınca önerilir.
 
 Hızlı modda üretilip onaylanan cevaplar katalogda **"doğrulanmamış"** olarak görünür.
 

@@ -314,8 +314,6 @@ public sealed partial class SourceTracker(CodeTools tools, CodeMapService codeMa
 /// </summary>
 public static partial class QuestionMatcher
 {
-    public const double SimilarThreshold = 0.5;
-
     private static readonly System.Globalization.CultureInfo Tr = new("tr-TR");
 
     // Soru kalıpları ve bağlaçlar: anlamı belirlemedikleri için karşılaştırmaya katılmaz.

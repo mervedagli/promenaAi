@@ -464,7 +464,7 @@ app.MapGet("/api/catalog/search", async (string q, string? scope, string? topic,
 // Benzerlik soru metniyle ve onaylı cevabın metniyle birlikte hesaplanır (model kullanılmaz).
 // - exact: birebir aynı soru → doğrudan açılır.
 // - best: benzerliği Catalog:AutoOpenThreshold üstünde ve kodu değişmemiş en iyi kayıt → doğrudan açılır.
-// - similar: diğer benzer kayıtlar → öneri listesi.
+// - similar: benzerliği Catalog:SuggestThreshold ve üstündeki diğer kayıtlar → öneri listesi.
 app.MapPost("/api/catalog/match", async (CatalogMatchRequest req, CatalogService catalog, CatalogOptions catalogOptions,
     RelatedAnswerService relatedAnswers, SourceTracker tracker, ScopeService scopes, ILogger<Program> logger, CancellationToken ct) =>
 {
@@ -487,7 +487,7 @@ app.MapPost("/api/catalog/match", async (CatalogMatchRequest req, CatalogService
         var ranked = entries
             .Where(e => e != exact)
             .Select(e => (Entry: e, Score: QuestionMatcher.Score(req.Question, e.Question, e.Answer)))
-            .Where(x => x.Score >= QuestionMatcher.SimilarThreshold)
+            .Where(x => x.Score >= catalogOptions.SuggestThreshold)
             .OrderByDescending(x => x.Score)
             .Take(4)
             .Select(x => (x.Entry, x.Score, Fresh: tracker.Check(x.Entry)))
@@ -510,7 +510,8 @@ app.MapPost("/api/catalog/match", async (CatalogMatchRequest req, CatalogService
         {
             var listed = ranked.Select(x => x.Entry.Id).ToHashSet();
             var meanings = await relatedAnswers.MeaningsAsync(req.Question, scopeId, ct);
-            similar.AddRange(entries.Where(e => e != exact && !listed.Contains(e.Id) && meanings.ContainsKey(e.Id))
+            similar.AddRange(entries.Where(e => e != exact && !listed.Contains(e.Id)
+                    && meanings.GetValueOrDefault(e.Id) >= catalogOptions.SuggestThreshold)
                 .OrderByDescending(e => meanings[e.Id]).Take(3 - similar.Count)
                 .Select(e => Summary(e, meanings[e.Id], tracker.Check(e))));
         }

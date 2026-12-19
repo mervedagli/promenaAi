@@ -209,6 +209,12 @@ public sealed class CatalogOptions
     /// </summary>
     public double AutoOpenThreshold { get; set; } = 0.75;
 
+    /// <summary>
+    /// Benzerliği (0-1) bunun altında olan onaylı kurallar önerilmez: ne soru yazılırken ne "Sor"a basınca.
+    /// Modele bağlam olarak verilen onaylı cevapları etkilemez (o eşik: Narrowing:RelatedThreshold).
+    /// </summary>
+    public double SuggestThreshold { get; set; } = 0.6;
+
     public bool IsConfigured => !string.IsNullOrWhiteSpace(Endpoint);
 }
 
