@@ -220,8 +220,12 @@ public sealed class ScopeService(
                     .Select(e => (Endpoint: e, Method: methodsById.GetValueOrDefault(e.MethodId)))
                     .Where(x => x.Method != null && !x.Method.File.StartsWith("ProSource.MVC/", StringComparison.Ordinal))   // eski MVC ekranları
                     .ToList();
-                foreach (var entry in topic.Entries)
+                foreach (var rawEntry in topic.Entries)
                 {
+                    // "aggregated:Sinif\.Metot": yalnızca o tip seçiliyken geçerli (ekran başka tipin adresini çağırıyorsa).
+                    var colon = rawEntry.IndexOf(':');
+                    if (colon > 0 && rawEntry[..colon] != scope?.Id) continue;
+                    var entry = rawEntry[(colon + 1)..];
                     // "{Tip}BidController\.X": seçili tipin yalnızca o controller'ı (aynı adlı metot birden çok controller'daysa).
                     var ofScopeType = entry.StartsWith("{Tip}", StringComparison.Ordinal);
                     var qualified = entry.Contains("\\.", StringComparison.Ordinal);

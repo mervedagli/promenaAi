@@ -314,7 +314,8 @@ public sealed class TopicDefinition
     /// <summary>
     /// Dalın metot karşılıkları, önem sırasıyla (tam eşleşen düzenli ifadeler): "Metot" seçili tipin controller'larında,
     /// "Sinif.Metot" tipten bağımsız aranır (tiplere ortak controller'lar, dönüşümde hedef tipin Create metodu);
-    /// "{Tip}BidController\.Metot" seçili tipin yalnızca o controller'ında.
+    /// "{Tip}BidController\.Metot" seçili tipin yalnızca o controller'ında;
+    /// "aggregated:…" öneki girişi yalnızca o tipte geçerli kılar.
     /// Üst dalda hiçbir giriş kalıbı yoksa alt dalların metotları sırayla kullanılır.
     /// </summary>
     public string[] Entries { get; set; } = [];

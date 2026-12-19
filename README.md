@@ -303,7 +303,7 @@ Konu tanımı (`Topics`) şu alanları alabilir; hepsi isteğe bağlıdır:
 |---|---|
 | `Parents`, `Side` | Ağaçtaki yeri: üst dalın kimliği; kök dalda taraf (`Alıcı`, `Tedarikçi`, `Ekransız`) |
 | `ScopeIds` | Dalın göründüğü tipler; boşsa ailedeki hepsi. Gizli dal eski onaylı kayıtlar için yine çözülür |
-| `Entries` | Dalın metot karşılıkları, önem sırasıyla (paket ilk beşinin akışını açar): `Metot` seçili tipin controller'larında, `Sinif\.Metot` tipten bağımsız, `{Tip}BidController\.Metot` seçili tipin yalnızca o controller'ında. Hiçbir giriş kalıbı olmayan üst dal alt dallarınkini kullanır |
+| `Entries` | Dalın metot karşılıkları, önem sırasıyla (paket ilk beşinin akışını açar): `Metot` seçili tipin controller'larında, `Sinif\.Metot` tipten bağımsız, `{Tip}BidController\.Metot` seçili tipin yalnızca o controller'ında; `aggregated:…` öneki girişi yalnızca o tipte geçerli kılar. Hiçbir giriş kalıbı olmayan üst dal alt dallarınkini kullanır |
 | `CheckPattern`, `CheckExcludePattern` | Teklif göndermenin alt dalları: akıştaki kontrollerden hangilerinin pakete gireceği (giriş zinciri hep kalır) |
 | `FlowFilterPattern` | Akıştan yalnızca bu ifadenin geçtiği metotlar (ör. dönüşümde `ParentRef(Type\|Id)`) |
 | `ActionPattern` | Giriş noktası olan controller metotları (seçili ihale tipinin controller'larında aranır), ör. `^SendBid$` |
