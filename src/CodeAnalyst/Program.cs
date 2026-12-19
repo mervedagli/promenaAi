@@ -111,6 +111,15 @@ builder.Services.AddSingleton<AnthropicClient>(_ =>
 });
 builder.Services.AddSingleton(openAi);
 builder.Services.AddHttpClient("openai", c => c.Timeout = TimeSpan.FromMinutes(Math.Max(1, openAi.TimeoutMinutes)));
+// Paketi soruya göre daraltma + benzer onaylı cevapları bağlam olarak verme (varsayılan kapalı: "Narrowing:Enabled").
+builder.Services.AddSingleton(builder.Configuration.GetSection("Narrowing").Get<NarrowingOptions>() ?? new NarrowingOptions());
+builder.Services.AddSingleton(sp => new PackNarrower(sp.GetRequiredService<NarrowingOptions>(), sp.GetRequiredService<EvidenceBuilder>(),
+    sp.GetRequiredService<CodeMapService>(), sp.GetRequiredService<CodeTools>(), topicDefinitions, sp.GetRequiredService<EmbeddingOptions>()));
+builder.Services.AddSingleton(builder.Configuration.GetSection("Embedding").Get<EmbeddingOptions>() ?? new EmbeddingOptions());
+builder.Services.AddSingleton<VectorSearchService>();
+builder.Services.AddSingleton<VectorSyncTrigger>();
+builder.Services.AddHostedService<VectorIndexer>();
+builder.Services.AddSingleton<RelatedAnswerService>();
 builder.Services.AddSingleton<AnalystAgent>();
 builder.Services.AddSingleton<AskJobStore>();
 // Analiz dokümanları (/docs): Cosmos bağlantısı katalogla ortak, kapsayıcı ayrı.
@@ -194,6 +203,27 @@ app.MapGet("/api/scope-preview", (string? scope, string? topic, ScopeService sco
 // Model çağırmadan 1. aşamanın başlangıç paketini görmek için (kontrol amaçlı).
 app.MapGet("/api/starter-preview", (string? scope, string? topic, EvidenceBuilder evidence, ScopeService scopes) =>
     Results.Text(evidence.BuildStarterPack(scopes.Build(scope, SplitIds(topic))) ?? "Konu seçilmediği için başlangıç paketi yok."));
+
+// Daraltmanın ölçümü (model kullanılmaz): hangi metotların gövdesi / yalnızca adı gidiyor. Force: güven kuralları atlanır;
+// ExcludeId: sorunun kendi onaylı kaydı yok sayılır (kayıt hiç yokmuş gibi ölçmek için).
+app.MapPost("/api/narrowing/preview", async (NarrowingPreviewRequest req, EvidenceBuilder evidence, ScopeService scopes,
+    PackNarrower narrower, RelatedAnswerService relatedAnswers, VectorSearchService vectors, EmbeddingOptions embedding, CancellationToken ct) =>
+{
+    var scope = scopes.Build(req.ScopeId, req.TopicIds);
+    var related = req.NoRelated ? [] : await relatedAnswers.FindAsync(req.Question, req.ScopeId, ct, req.ExcludeId);
+    var semantic = req.SemanticWeight == 0 ? [] : await vectors.FindMethodsAsync(req.Question, req.ScopeId, ct);
+    var fullPack = evidence.BuildStarterPack(scope);
+    var r = narrower.Narrow(req.Question, scope, fullPack, related, semantic,
+        req.SemanticWeight ?? embedding.Weight, req.Force);
+    return Results.Json(new
+    {
+        r.Narrowed, r.Reason, r.Coverage, r.FullChars, packChars = r.Pack?.Length ?? 0, r.SelectedIds, r.IndexedIds, r.SkeletonIds,
+        related = related.Select(x => new { x.Entry.Id, x.Entry.Question, score = Math.Round(x.Score, 2) }),
+        semantic = semantic.Select(x => new { x.Key, score = Math.Round(x.Score, 3) }),
+        nearby = narrower.RenderNearby(semantic, fullPack),
+        relatedChars = relatedAnswers.Render(related).Length, pack = req.IncludePack ? (r.Narrowed ? relatedAnswers.Render(related) : "") + r.Pack : null,
+    });
+});
 
 app.MapPost("/api/evidence-preview", (EvidencePreviewRequest req, EvidenceBuilder evidence, ScopeService scopes) =>
     Results.Text(evidence.Build(req.Draft, scopes.Build(req.ScopeId, TopicIdsOf(req.TopicId, req.TopicIds)))));
@@ -282,7 +312,7 @@ app.MapGet("/api/catalog/{scopeId}/{id}", async (string scopeId, string id, Cata
 // Onaylı kural silme (kurallar sayfası, onay penceresinden sonra). Giriş açıksa giriş yapmış herkes silebilir;
 // kimin neyi sildiği loga yazılır. Geri alınamaz.
 // - Soru: tüm sürümleriyle birlikte silinir.
-app.MapDelete("/api/catalog/{scopeId}/{id}", async (string scopeId, string id, CatalogService catalog, HttpContext http,
+app.MapDelete("/api/catalog/{scopeId}/{id}", async (string scopeId, string id, CatalogService catalog, VectorSyncTrigger vectorSync, HttpContext http,
     ILogger<Program> logger, CancellationToken ct) =>
 {
     if (!catalog.IsConfigured) return Results.Json(new { error = "Katalog yapılandırılmadı." }, statusCode: 503);
@@ -292,6 +322,7 @@ app.MapDelete("/api/catalog/{scopeId}/{id}", async (string scopeId, string id, C
         var deleted = await catalog.DeleteQuestionAsync(scopeId, id, user, ct);
         if (deleted == null) return Results.NotFound(new { error = "Kural bulunamadı (silinmiş olabilir)." });
         logger.LogWarning("Onaylı kural silindi: {Scope}/{Id}, {Count} sürüm | Silen: {User}", scopeId, id, deleted, user);
+        vectorSync.QuestionsChanged();
         return Results.Json(new { deleted });
     }
     catch (Exception ex) when (ex is CosmosException or InvalidOperationException or Azure.Identity.AuthenticationFailedException)
@@ -340,7 +371,7 @@ app.MapGet("/api/audit", async (string? scope, int? limit, bool? full, CatalogSe
 });
 
 // Analistin onayladığı cevabı kataloğa kaydeder. Dayanaklar (metotlar ve parmak izleri) sunucuda hesaplanır.
-app.MapPost("/api/catalog", async (SaveCatalogRequest req, CatalogService catalog, SourceTracker tracker,
+app.MapPost("/api/catalog", async (SaveCatalogRequest req, CatalogService catalog, SourceTracker tracker, VectorSyncTrigger vectorSync,
     HttpContext http, ILogger<Program> logger, CancellationToken ct) =>
 {
     if (!catalog.IsConfigured) return Results.Json(new { error = "Katalog yapılandırılmadı." }, statusCode: 503);
@@ -373,6 +404,7 @@ app.MapPost("/api/catalog", async (SaveCatalogRequest req, CatalogService catalo
     {
         // Aynı soru daha önce onaylandıysa yeni sürüm olarak kaydedilir; önceki cevap geçmişte kalır.
         var saved = await catalog.SaveVersionAsync(entry, ct);
+        vectorSync.QuestionsChanged();   // yeni soru anlam aramasına hemen girsin (arka planda)
         logger.LogInformation("Kataloğa kaydedildi: {Id} sürüm {Version} ({Scope}/{Topic}), {Sources} dayanak",
             saved.Id, saved.CurrentVersion, saved.ScopeId, saved.TopicId, saved.Sources.Count);
         return Results.Json(new { saved.Id, saved.ScopeId, version = saved.CurrentVersion, sources = saved.Sources.Count });
@@ -431,7 +463,7 @@ app.MapGet("/api/catalog/search", async (string q, string? scope, string? topic,
 // - best: benzerliği Catalog:AutoOpenThreshold üstünde ve kodu değişmemiş en iyi kayıt → doğrudan açılır.
 // - similar: diğer benzer kayıtlar → öneri listesi.
 app.MapPost("/api/catalog/match", async (CatalogMatchRequest req, CatalogService catalog, CatalogOptions catalogOptions,
-    SourceTracker tracker, ILogger<Program> logger, CancellationToken ct) =>
+    RelatedAnswerService relatedAnswers, SourceTracker tracker, ILogger<Program> logger, CancellationToken ct) =>
 {
     if (!catalog.IsConfigured || string.IsNullOrWhiteSpace(req.Question))
         return Results.Json(new { exact = (object?)null, best = (object?)null, similar = Array.Empty<object>() });
@@ -468,6 +500,17 @@ app.MapPost("/api/catalog/match", async (CatalogMatchRequest req, CatalogService
             .Take(3)
             .Select(x => Summary(x.Entry, x.Score, x.Fresh))
             .ToList();
+
+        // Soru yazılırken: aynı şeyi başka kelimelerle soran kayıtlar da öneri listesine girer (anlam araması).
+        // "Sor" akışında istenmez; kaydın doğrudan açılıp açılmayacağı kararı kelime eşleşmesiyle aynı kalır.
+        if (req.Typing && similar.Count < 3)
+        {
+            var listed = ranked.Select(x => x.Entry.Id).ToHashSet();
+            var meanings = await relatedAnswers.MeaningsAsync(req.Question, scopeId, ct);
+            similar.AddRange(entries.Where(e => e != exact && !listed.Contains(e.Id) && meanings.ContainsKey(e.Id))
+                .OrderByDescending(e => meanings[e.Id]).Take(3 - similar.Count)
+                .Select(e => Summary(e, meanings[e.Id], tracker.Check(e))));
+        }
 
         return Results.Json(new { exact = exact == null ? null : Summary(exact, 1, tracker.Check(exact)), best, similar });
     }
@@ -691,11 +734,13 @@ app.Run();
 // TopicIds: ekranda birden çok konu seçilebilir. TopicId tek konulu eski istekler için duruyor.
 public sealed record AskRequest(string Question, string? ScopeId = null, string? TopicId = null, bool FastMode = false, string? Mode = null,
     string[]? TopicIds = null, string? AnswerLength = null);
+public sealed record NarrowingPreviewRequest(string Question, string? ScopeId = null, string[]? TopicIds = null, string? ExcludeId = null,
+    bool Force = false, bool NoRelated = false, bool IncludePack = false, double? SemanticWeight = null);
 public sealed record EvidencePreviewRequest(string Draft, string? ScopeId = null, string? TopicId = null, string[]? TopicIds = null);
 public sealed record SaveCatalogRequest(string Question, string Answer, string? ApprovedBy, string? ScopeId = null, string? TopicId = null,
     string? Note = null, string? Mode = null, bool? Verified = null, string? OriginalAnswer = null, string[]? TopicIds = null);
 public sealed record SourcesPreviewRequest(string Answer, string? ScopeId = null);
-public sealed record CatalogMatchRequest(string Question, string? ScopeId = null, string? TopicId = null, string[]? TopicIds = null);
+public sealed record CatalogMatchRequest(string Question, string? ScopeId = null, string? TopicId = null, string[]? TopicIds = null, bool Typing = false);
 
 /// <summary>Kullanıcılar sayfası: herkese uygulanan varsayılan aylık hak.</summary>
 record AdminDefaultLimitRequest(long MonthlyTokens);

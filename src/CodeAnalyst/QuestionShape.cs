@@ -63,8 +63,9 @@ public static partial class QuestionShape
           "Kısmen" yalnızca kural gerçekten bazı durumlarda geçerli, bazılarında değilse kullanılır; doğrulayamadığın
           bir ayrıntı için kullanma.
         - Ardından en fazla 2-3 cümle (yaklaşık 80 kelime) gerekçe yaz; gerekiyorsa tek bir kısa örnek ver.
-        - Başlık, uzun özet ve birden çok örnek senaryo YAZMA. "Dikkat" yalnızca cevabı değiştiren kritik bir durum
-          varsa tek madde olsun; "Doğrulanamayan noktalar" başlığı açma.
+        - Başlık, uzun özet ve birden çok örnek senaryo YAZMA. "Doğrulanamayan noktalar" başlığı açma.
+        - "Dikkat" başlığı kısa cevapta da aynı ölçütlerle yazılır (en fazla 4 madde) ama her madde tek cümle olsun.
+          Bu maddeler yukarıdaki cümle / kelime sınırına dahil değildir. Ölçütlere uyan durum yoksa başlığı hiç açma.
         - Köşeli parantezli numaralar ve Teknik dayanaklar bölümü yine olsun ama en fazla 3-4 madde.
         - "Hayır" yalnızca, özelliğin bulunduğu kodda bu durumun dışarıda bırakıldığını gösteren satırı gördüysen yazılır
           (ör. özellik yalnızca başka ihale tiplerine uygulanıyor) ya da özelliği araçla aradın ve kodda hiç bulamadın.
@@ -82,8 +83,9 @@ public static partial class QuestionShape
         hüküm kelimesiyle BAŞLAMA, sorulan şeyi doğrudan cevapla. Sistem talimatındaki cevap biçimini şöyle kısalt:
         - Analist bölümü en fazla 3-5 cümle (yaklaşık 120 kelime) olsun; birden çok şey soruluyorsa (ör. hangi kurallar,
           hangi kullanıcılar) her birini kısa bir madde olarak yaz.
-        - Başlık, uzun özet ve birden çok örnek senaryo YAZMA. "Dikkat" yalnızca cevabı değiştiren kritik bir durum
-          varsa tek madde olsun; "Doğrulanamayan noktalar" başlığı açma.
+        - Başlık, uzun özet ve birden çok örnek senaryo YAZMA. "Doğrulanamayan noktalar" başlığı açma.
+        - "Dikkat" başlığı kısa cevapta da aynı ölçütlerle yazılır (en fazla 4 madde) ama her madde tek cümle olsun.
+          Bu maddeler yukarıdaki cümle / kelime sınırına dahil değildir. Ölçütlere uyan durum yoksa başlığı hiç açma.
         - Köşeli parantezli numaralar ve Teknik dayanaklar bölümü yine olsun ama en fazla 3-4 madde.
         - Kısa cevap daha az araştırma demek değildir: sorulan her şeyin kodunu bulana kadar oku, ama gereksiz okuma yapma.
         """;

@@ -59,7 +59,7 @@ public sealed class RepoSyncStatus
 /// </summary>
 public sealed partial class RepoSyncService(
     RepoSyncOptions options, List<RepoConfig> repos, CodeMapService codeMap, CodeTools tools,
-    RepoSyncStatus status, IHostEnvironment env, ILogger<RepoSyncService> logger) : BackgroundService
+    RepoSyncStatus status, VectorSyncTrigger vectorSync, IHostEnvironment env, ILogger<RepoSyncService> logger) : BackgroundService
 {
     private static readonly TimeSpan CloneTimeout = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan FetchTimeout = TimeSpan.FromMinutes(5);
@@ -154,7 +154,10 @@ public sealed partial class RepoSyncService(
                 changed |= await SyncRepoAsync(repo, ct);
 
             if (changed || !File.Exists(codeMap.FullPath))
+            {
                 await BuildCodeMapAsync(ct);
+                vectorSync.CodeUpdated();   // harita hazır: yalnızca değişen metotların vektörleri yenilenir
+            }
 
             if (repos.Where(r => !string.IsNullOrWhiteSpace(r.RemoteUrl)).All(r => status.GetRepo(r.Name)?.Error == null))
             {

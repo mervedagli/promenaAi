@@ -98,11 +98,19 @@ public sealed partial class EvidenceBuilder(CodeTools tools, CodeMapService code
     /// (başlangıç paketi, read_method / read_file sonuçları) ve akış ağaçları tekrar eklenmez; yalnızca eksik
     /// kalan parçalar gelir. Böylece aynı kod iki kez gönderilip ödenmez.
     /// </summary>
-    public string BuildSupplement(string draft, AnalysisScope scope, string alreadySent) =>
+    /// <param name="draftOnly">
+    /// Başlangıç paketi soruya göre daraltıldıysa true: konunun tüm akışı ve kontrolleri geri eklenmez (daraltmayı
+    /// boşa çıkarırdı); yalnızca taslağın andığı ve konuşmada bulunmayan kod gelir.
+    /// </param>
+    public string BuildSupplement(string draft, AnalysisScope scope, string alreadySent, bool draftOnly = false) =>
         Build(draft, scope, "Ek kanıt paketi",
             "Aşağıda yalnızca bu konuşmada henüz bulunmayan kod parçaları var (başlangıç paketindeki ve okuduğun " +
             "parçalar tekrar eklenmedi; onlar yukarıda). Satır numaraları günceldir.",
-            ParseCovered(alreadySent), alreadySent);
+            ParseCovered(alreadySent), alreadySent, draftOnly: draftOnly);
+
+    /// <summary>Dışarıda seçilmiş kod parçalarını aynı biçimde (satır numaralı, dosyaya göre birleşik) yazar.</summary>
+    public string RenderParts(string title, string intro, string index, IEnumerable<CodePart> parts, int maxChars) =>
+        Render(title, intro, index, parts.Select(p => new Range(p.Repo, p.Path, p.Start, p.End, p.Reason)).ToList(), maxChars: maxChars);
 
     [GeneratedRegex(@"^### (?<repo>[^/\s]+)/(?<path>\S+) \(satır (?<a>\d+)-(?<b>\d+)\)", RegexOptions.Multiline)]
     private static partial Regex PackBlockRegex();
@@ -140,7 +148,7 @@ public sealed partial class EvidenceBuilder(CodeTools tools, CodeMapService code
 
     private string Build(string draft, AnalysisScope scope, string title, string intro,
         Dictionary<(string Repo, string Path), List<(int A, int B)>>? covered = null, string? alreadySent = null,
-        int maxChars = MaxTotalChars)
+        int maxChars = MaxTotalChars, bool draftOnly = false)
     {
         var ranges = new List<Range>();
         var flowText = new StringBuilder();
@@ -157,7 +165,7 @@ public sealed partial class EvidenceBuilder(CodeTools tools, CodeMapService code
             .Take(5)
             .ToList();
 
-        if (queries != null)
+        if (queries != null && !draftOnly)
         {
             foreach (var route in routes)
             {
