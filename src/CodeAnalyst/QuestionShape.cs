@@ -54,6 +54,30 @@ public static partial class QuestionShape
     /// </summary>
     public static string ShortAnswerNoteFor(string question) => IsClosed(question) ? ClosedShortNote : OpenShortNote;
 
+    /// <summary>Analist "Detaylı" seçti mi?</summary>
+    public static bool WantsLongAnswer(string? answerLength) => string.Equals(answerLength, "long", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// "Detaylı" seçildiğinde soru metnine eklenen talimat: rakamlı örnekler ve karşılaştırma tabloları. Sistem talimatı tablo
+    /// istemediği için eklenir; ayrıca "her cümle soruyu cevaplamalı" kuralı örnekleri gereksiz saydırmasın.
+    /// </summary>
+    public const string LongAnswerNote = """
+
+
+        ## Cevap uzunluğu: DETAYLI CEVAP
+        Analist ayrıntılı cevap istedi. Sistem talimatındaki cevap biçimine ek olarak:
+        - Sorunun cevabındaki hesap, sınır veya karşılaştırma içeren HER kural için rakamlı örnek ver: kabul edilen ve reddedilen
+          birer durum. Örnekte ayarları, girilen değeri, hesabı ve kullanıcının gördüğü sonucu yaz; hesabı koddaki formülle yap.
+        - Rakam içermeyen kurallarda (yetki, durum, görünürlük gibi), anlamayı kolaylaştırıyorsa kısa bir senaryo yaz.
+        - Üç veya daha fazla durum, ayar, rol ya da ihale tipi aynı ölçütlerle karşılaştırılıyorsa Markdown tablosu kullan. Birden
+          çok rakamlı örneği de tabloda topla (ör. sütunlar: ayar, önceki teklif, yeni teklif, sonuç). Hücreler kısa olsun;
+          tek bir durum için tablo yapma.
+        - Kuralı açıklayan örnek ve tablo, sorulan soruyu doğrudan cevaplayan içerik sayılır. Tablo ve örneklerde de kod bilgisi
+          yazma; dayandıkları kuralın köşeli parantezli numarasını koy.
+        - Detaylı, konuyu genişletmek demek değildir: sorulmayan işlemleri anlatma, aynı kuralı başka sözlerle tekrarlama,
+          örnek çıkarmak için kodda görmediğin bir kural uydurma.
+        """;
+
     private const string ClosedShortNote = """
 
 

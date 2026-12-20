@@ -102,18 +102,19 @@ public sealed partial class AnalystAgent(
         // Evet/hayır sorularında (kurallarla tespit, model kullanılmaz) kısa cevap istenir; talimat soruyla birlikte
         // gider (ortak önbellek bloğunu bozmaz) ve doğrulama da aynı konuşmada olduğu için onu görür.
         var closed = QuestionShape.WantsShortAnswer(question, answerLength);
+        var longAnswer = QuestionShape.WantsLongAnswer(answerLength);
         if (closed)
             await emit(new AgentEvent("step", answerLength == "short"
                 ? "Kısa cevap seçildi: kısa ve net cevap istenecek"
                 : "Evet/hayır sorusu algılandı: kısa ve net cevap istenecek"));
-        var questionText = question + (closed ? QuestionShape.ShortAnswerNoteFor(question) : "") + BudgetNote(mode.MaxToolTurns)
+        var questionText = question + (closed ? QuestionShape.ShortAnswerNoteFor(question) : longAnswer ? QuestionShape.LongAnswerNote : "") + BudgetNote(mode.MaxToolTurns)
             + (analyses.Length > 0 ? "\n\n" + analyses : "") + nearby;
         firstContent.Add(new TextBlockParam { Text = "## Soru\n" + questionText });
         List<MessageParam> conversation = [new UserMessageParam { Content = firstContent }];
 
         // GPT karşılaştırma modu: aynı paketler, araçlar ve doğrulama; yalnızca model çağrısı Responses API'ye gider.
         // GPT'de cevap uzunluğu ayrıca "text.verbosity" ile de ayarlanır: Kısa → low, Detaylı → high, diğerleri model varsayılanı.
-        var verbosity = string.Equals(answerLength, "long", StringComparison.OrdinalIgnoreCase) ? "high" : closed ? "low" : null;
+        var verbosity = longAnswer ? "high" : closed ? "low" : null;
         var gpt = mode.IsOpenAi ? new GptConversation(shared.ToString(), questionText, scope) { Verbosity = verbosity } : null;
 
         // Konuşmaya giren tüm kod (başlangıç paketi + araç sonuçları): doğrulamada aynı kodu tekrar göndermemek için.
@@ -776,6 +777,8 @@ public sealed partial class AnalystAgent(
             - Bir denetim raporu DEĞİL, analiste gidecek **tam ve son cevabı** sistem talimatındaki cevap biçimiyle yaz.
               Soruda "KISA CEVAP" istendiyse son cevap da o kısa biçimde olsun; doğrulama sırasında uzatma. Tek istisna:
               9. maddede bulunan, cevabı değiştiren istisnalar kısa cevapta da yazılır (biçimdeki madde sınırı içinde).
+              Soruda "DETAYLI CEVAP" istendiyse taslaktaki doğru örnekleri ve tabloları KORU, yanlış olanı düzelt; kuralı
+              açıklayan örnek soruyla ilgisiz sayılmaz. İstenen örnek veya tablo taslakta eksikse, gördüğün kodla ekle.
               Taslağa atıf yapma ("yukarıdaki gibi" deme); cevap tek başına okunabilmeli.
             - Doğrulanmış kısımları aynen tut; yalnızca hatalıları düzelt ve eksikleri ekle.
             - Teknik dayanaklar bölümünün en sonuna "### Doğrulama notları" alt başlığı ekle; taslağa göre neleri
