@@ -340,11 +340,14 @@ Analistin onayladığı cevaplar Cosmos DB'ye kaydedilir. Aynı ihale tipi / kon
 ve tıklanınca **model çağrılmadan** açılır.
 
 **"Sor"a basıldığında önce katalog:** Soru, aynı ihale tipindeki onaylı kayıtlarla model kullanmadan karşılaştırılır.
-Benzerlik hem soru metnine hem onaylı cevabın analist bölümüne bakılarak hesaplanır (Türkçe ekler için kelime kökü yaklaşığı).
+Kendiliğinden açma kararı kelime eşleşmesiyle (soru metni ve onaylı cevabın analist bölümü; Türkçe ekler için kelime kökü
+yaklaşığı), öneri listesi anlam aramasıyla (yazılan sorunun onaylı sorulara vektör benzerliği) verilir. Anlam araması kapalıysa
+veya çalışmadıysa öneriler de kelime eşleşmesiyle gelir.
 - Birebir aynı soru → onaylı cevap doğrudan açılır.
 - Benzerliği `Catalog:AutoOpenThreshold` (varsayılan 0,75) üstünde ve kodu değişmemiş kayıt → doğrudan açılır; üstte
   eşleşen soru, benzerlik oranı, diğer benzer kurallar ve "Bu değil, modele sor" düğmesi görünür.
-- Benzerliği `Catalog:SuggestThreshold` (varsayılan 0,60) ve üstündeki diğer kayıtlar → öneri listesi. Altındakiler ne soru
+- Benzerliği `Catalog:SuggestThreshold` (varsayılan 0,60) ve üstündeki, en iyisinin `Catalog:SuggestGap` (0,10) gerisinde
+  kalmayan diğer kayıtlar → öneri listesi (en fazla üç). Diğerleri ne soru
   yazılırken ne "Sor"a basınca önerilir.
 
 Hızlı modda üretilip onaylanan cevaplar katalogda **"doğrulanmamış"** olarak görünür.

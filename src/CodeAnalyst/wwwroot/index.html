@@ -1448,7 +1448,7 @@
     try {
       const res = await fetch("/api/catalog/match", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question, scopeId: scopeEl.value || null, topicIds: topicIds(), typing: true }),
+        body: JSON.stringify({ question, scopeId: scopeEl.value || null, topicIds: topicIds() }),
       });
       m = await res.json();
     } catch { return; }

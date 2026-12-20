@@ -616,11 +616,9 @@ public sealed partial class PackNarrower(
 public sealed partial class RelatedAnswerService(
     NarrowingOptions options, CatalogService catalog, SourceTracker tracker, VectorSearchService vectors, CodeMapService codeMap, ILogger<RelatedAnswerService> logger)
 {
-    /// <returns>Soru yazarken önerilecek kayıtlar: yazılan sorunun onaylı SORULARA benzerliği (kimlik → 0-1; eşiği geçenler).</returns>
+    /// <returns>Öneri listesi için: yazılan sorunun onaylı SORULARA ham anlam benzerliği. Boşsa anlam araması kullanılamıyordur.</returns>
     public async Task<Dictionary<string, double>> MeaningsAsync(string question, string? scopeId, CancellationToken ct) =>
-        (await vectors.FindAnswersAsync(question, scopeId, ct))
-            .Select(x => (x.Key, Score: Scale(x.Value.Question, options.SemanticFloor, options.SemanticCeiling)))
-            .Where(x => x.Score >= options.RelatedThreshold).ToDictionary(x => x.Key, x => x.Score);
+        (await vectors.FindAnswersAsync(question, scopeId, ct)).ToDictionary(x => x.Key, x => x.Value.Question);
 
     private static double Scale(double value, double floor, double ceiling) => Math.Clamp((value - floor) / (ceiling - floor), 0, 1);
 

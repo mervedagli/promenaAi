@@ -461,10 +461,9 @@ app.MapGet("/api/catalog/search", async (string q, string? scope, string? topic,
 
 // "Sor" düğmesine basıldığında, modeli çağırmadan ÖNCE katalogda aynı veya benzer onaylı soru aranır.
 // Aynı ihale tipi içinde aranır; konu seçildiyse o konudakiler ve konusu belirtilmemiş kayıtlar dahil edilir.
-// Benzerlik soru metniyle ve onaylı cevabın metniyle birlikte hesaplanır (model kullanılmaz).
 // - exact: birebir aynı soru → doğrudan açılır.
-// - best: benzerliği Catalog:AutoOpenThreshold üstünde ve kodu değişmemiş en iyi kayıt → doğrudan açılır.
-// - similar: benzerliği Catalog:SuggestThreshold ve üstündeki diğer kayıtlar → öneri listesi.
+// - best: kelime benzerliği (soru + onaylı cevap metni) Catalog:AutoOpenThreshold üstünde ve kodu değişmemiş en iyi kayıt → doğrudan açılır.
+// - similar: anlam benzerliği Catalog:SuggestThreshold ve üstündeki diğer kayıtlar → öneri listesi.
 app.MapPost("/api/catalog/match", async (CatalogMatchRequest req, CatalogService catalog, CatalogOptions catalogOptions,
     RelatedAnswerService relatedAnswers, SourceTracker tracker, ScopeService scopes, ILogger<Program> logger, CancellationToken ct) =>
 {
@@ -484,37 +483,27 @@ app.MapPost("/api/catalog/match", async (CatalogMatchRequest req, CatalogService
         };
 
         var exact = entries.FirstOrDefault(e => QuestionMatcher.IsSame(e.Question, req.Question));
-        var ranked = entries
-            .Where(e => e != exact)
-            .Select(e => (Entry: e, Score: QuestionMatcher.Score(req.Question, e.Question, e.Answer)))
-            .Where(x => x.Score >= catalogOptions.SuggestThreshold)
-            .OrderByDescending(x => x.Score)
-            .Take(4)
-            .Select(x => (x.Entry, x.Score, Fresh: tracker.Check(x.Entry)))
-            .ToList();
+        var others = entries.Where(e => e != exact).ToList();
 
-        // En iyi eşleşme yeterince yakın ve kodu değişmemişse model çağrılmadan doğrudan açılır.
-        var top = ranked.FirstOrDefault();
-        var best = exact == null && top.Entry != null && top.Score >= catalogOptions.AutoOpenThreshold && top.Fresh.UpToDate
-            ? Summary(top.Entry, top.Score, top.Fresh)
-            : null;
-        var similar = ranked
-            .Where(x => best == null || x.Entry != top.Entry)
+        // Doğrudan açma kararı kelime eşleşmesiyle verilir: anlam araması "baz fiyat var mı" ile "rezerv fiyat var mı" gibi
+        // tek kelimesi farklı soruları aynı sanabilir ve model çağrılmadan yanlış cevap açılırdı.
+        var byWords = others.Select(e => (Entry: e, Score: QuestionMatcher.Score(req.Question, e.Question, e.Answer)))
+            .OrderByDescending(x => x.Score).ToList();
+        var top = byWords.FirstOrDefault();
+        var best = exact == null && top.Entry != null && top.Score >= catalogOptions.AutoOpenThreshold
+            && tracker.Check(top.Entry) is { UpToDate: true } fresh ? Summary(top.Entry, top.Score, fresh) : null;
+
+        // Öneri listesi anlam aramasıyla kurulur (yazılan sorunun onaylı SORULARA benzerliği). Kelime eşleşmesi yalnızca
+        // anlam araması kapalıysa veya çalışmadıysa kullanılır.
+        var meanings = await relatedAnswers.MeaningsAsync(req.Question, scopeId, ct);
+        var candidates = (meanings.Count == 0 ? byWords : others.Select(e => (Entry: e, Score: meanings.GetValueOrDefault(e.Id))))
+            .Where(x => x.Score >= catalogOptions.SuggestThreshold && (best == null || x.Entry != top.Entry))
+            .OrderByDescending(x => x.Score).ToList();
+        var similar = candidates
+            .Where(x => x.Score >= candidates[0].Score - catalogOptions.SuggestGap)
             .Take(3)
-            .Select(x => Summary(x.Entry, x.Score, x.Fresh))
+            .Select(x => Summary(x.Entry, x.Score, tracker.Check(x.Entry)))
             .ToList();
-
-        // Soru yazılırken: aynı şeyi başka kelimelerle soran kayıtlar da öneri listesine girer (anlam araması).
-        // "Sor" akışında istenmez; kaydın doğrudan açılıp açılmayacağı kararı kelime eşleşmesiyle aynı kalır.
-        if (req.Typing && similar.Count < 3)
-        {
-            var listed = ranked.Select(x => x.Entry.Id).ToHashSet();
-            var meanings = await relatedAnswers.MeaningsAsync(req.Question, scopeId, ct);
-            similar.AddRange(entries.Where(e => e != exact && !listed.Contains(e.Id)
-                    && meanings.GetValueOrDefault(e.Id) >= catalogOptions.SuggestThreshold)
-                .OrderByDescending(e => meanings[e.Id]).Take(3 - similar.Count)
-                .Select(e => Summary(e, meanings[e.Id], tracker.Check(e))));
-        }
 
         return Results.Json(new { exact = exact == null ? null : Summary(exact, 1, tracker.Check(exact)), best, similar });
     }
@@ -744,7 +733,7 @@ public sealed record EvidencePreviewRequest(string Draft, string? ScopeId = null
 public sealed record SaveCatalogRequest(string Question, string Answer, string? ApprovedBy, string? ScopeId = null, string? TopicId = null,
     string? Note = null, string? Mode = null, bool? Verified = null, string? OriginalAnswer = null, string[]? TopicIds = null);
 public sealed record SourcesPreviewRequest(string Answer, string? ScopeId = null);
-public sealed record CatalogMatchRequest(string Question, string? ScopeId = null, string? TopicId = null, string[]? TopicIds = null, bool Typing = false);
+public sealed record CatalogMatchRequest(string Question, string? ScopeId = null, string? TopicId = null, string[]? TopicIds = null);
 
 /// <summary>Kullanıcılar sayfası: herkese uygulanan varsayılan aylık hak.</summary>
 record AdminDefaultLimitRequest(long MonthlyTokens);

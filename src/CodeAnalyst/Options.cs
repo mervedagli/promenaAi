@@ -215,6 +215,9 @@ public sealed class CatalogOptions
     /// </summary>
     public double SuggestThreshold { get; set; } = 0.6;
 
+    /// <summary>En iyi önerinin bu kadar (0-1) gerisinde kalan kayıtlar önerilmez: yanındaki zayıf eşleşmeler çoğunlukla ilgisizdir.</summary>
+    public double SuggestGap { get; set; } = 0.1;
+
     public bool IsConfigured => !string.IsNullOrWhiteSpace(Endpoint);
 }
 
