@@ -68,7 +68,9 @@ public sealed partial class AnalystAgent(
         {
             related = await relatedAnswers.FindAsync(question, scope.Scope?.Id, ct);
             var semantic = await vectors.FindMethodsAsync(question, scope.Scope?.Id, ct);
-            if (narrowing.Enabled)
+            // Güçlü bir onaylı analiz varsa soru büyük ölçüde ondan cevaplanır: daraltma kapalı olsa da tam paket gönderilmez.
+            var strongAnalysis = narrowing.NarrowWithAnalysis && related.Any(r => r.Score >= narrowing.StrongAnalysisScore);
+            if (narrowing.Enabled || strongAnalysis)
             {
                 var result = narrower.Narrow(question, scope, starterPack, related, semantic, embedding.Weight);
                 narrowed = result.Narrowed;
@@ -147,7 +149,10 @@ public sealed partial class AnalystAgent(
         await emit(new AgentEvent("step", "Taslak cevap hazırlandı; koda karşı doğrulanınca gösterilecek"));
 
         await emit(new AgentEvent("phase", "2. aşama: Cevap koda karşı doğrulanıyor"));
-        var pack = evidence.BuildSupplement(draft.Text, scope, seen.ToString(), draftOnly: narrowed);
+        // Onaylı analiz kullanıldıysa: analizin dayandığı (kodu değişmemiş, doğrulanmış) kod tekrar eklenmez ve konunun
+        // tüm akışı geri getirilmez; yalnızca taslağın analiz dışında kalan iddialarının kodu gelir.
+        var pack = evidence.BuildSupplement(draft.Text, scope, seen.ToString(), draftOnly: narrowed || related.Count > 0,
+            trusted: related.Count > 0 ? relatedAnswers.TrustedRanges(related) : null);
         await emit(new AgentEvent("step", $"Ek kanıt paketi hazırlandı (yaklaşık {pack.Length / 4:N0} token; konuşmada olan kod tekrar eklenmedi; model kullanılmadan)"));
 
         // "single": ek okuma yok, kanıtla tek model çağrısı. "tools": birkaç ek okumaya izin verilir.

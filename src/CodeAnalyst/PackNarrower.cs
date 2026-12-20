@@ -60,6 +60,12 @@ public sealed class NarrowingOptions
     public double StrongAnalysisScore { get; set; } = 0.5;
     public int TargetCharsWithAnalysis { get; set; } = 28_000;
 
+    /// <summary>
+    /// Daraltma kapalıyken (<see cref="Enabled"/> = false) bile, benzerliği <see cref="StrongAnalysisScore"/> üstünde onaylı
+    /// bir analiz bulunan sorularda paket daraltılsın mı. Soru büyük ölçüde analizden cevaplanacağı için tam paket gereksizdir.
+    /// </summary>
+    public bool NarrowWithAnalysis { get; set; } = true;
+
     /// <summary>Tam paket son bu kadar dakika içinde gönderildiyse önbellekten okumak daha ucuzdur; daraltılmaz.</summary>
     public int WarmCacheMinutes { get; set; } = 25;
 
@@ -705,6 +711,22 @@ public sealed partial class RelatedAnswerService(
                     ? $"{s.Label} → {m.Repo}/{m.File}:{m.StartLine}-{m.EndLine}" : $"{s.Repo}/{s.Path}:{s.StartLine}-{s.EndLine}")));
         }
         return sb.AppendLine().ToString();
+    }
+
+    /// <summary>
+    /// Onaylı analizlerin dayandığı kod yerleri (metotların haritadaki güncel yeriyle). Bu kod onaydan beri değişmediği ve
+    /// analiz koda karşı doğrulandığı için doğrulamadaki ek kanıt paketine yeniden eklenmez.
+    /// </summary>
+    public List<(string Repo, string Path, int Start, int End)> TrustedRanges(IReadOnlyList<RelatedAnswer> related)
+    {
+        var queries = codeMap.Current?.Queries;
+        return related.SelectMany(r => r.Entry.Sources).Select(s =>
+                s.MethodId != null && queries?.MethodById(s.MethodId) is { } m
+                    ? (m.Repo, m.File, m.StartLine, m.EndLine)
+                    : (s.Repo, s.Path, s.StartLine, s.EndLine))
+            .Where(x => x.Item3 > 0 && x.Item4 >= x.Item3)
+            .Distinct()
+            .ToList();
     }
 
     private static string Cut(string text, int max) => text.Length <= max ? text : text[..max] + " … (devamı kesildi)";

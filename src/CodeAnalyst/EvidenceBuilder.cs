@@ -107,11 +107,24 @@ public sealed partial class EvidenceBuilder(CodeTools tools, CodeMapService code
     /// Başlangıç paketi soruya göre daraltıldıysa true: konunun tüm akışı ve kontrolleri geri eklenmez (daraltmayı
     /// boşa çıkarırdı); yalnızca taslağın andığı ve konuşmada bulunmayan kod gelir.
     /// </param>
-    public string BuildSupplement(string draft, AnalysisScope scope, string alreadySent, bool draftOnly = false) =>
-        Build(draft, scope, "Ek kanıt paketi",
+    /// <param name="trusted">
+    /// Onaylı ve kodu değişmemiş analizlerin dayandığı kod yerleri: zaten doğrulanmış oldukları için pakete eklenmez.
+    /// </param>
+    public string BuildSupplement(string draft, AnalysisScope scope, string alreadySent, bool draftOnly = false,
+        IEnumerable<(string Repo, string Path, int Start, int End)>? trusted = null)
+    {
+        var covered = ParseCovered(alreadySent);
+        foreach (var (repo, path, start, end) in trusted ?? [])
+        {
+            if (!covered.TryGetValue((repo, path), out var list)) covered[(repo, path)] = list = [];
+            list.Add((start, end));
+        }
+        return Build(draft, scope, "Ek kanıt paketi",
             "Aşağıda yalnızca bu konuşmada henüz bulunmayan kod parçaları var (başlangıç paketindeki ve okuduğun " +
-            "parçalar tekrar eklenmedi; onlar yukarıda). Satır numaraları günceldir.",
-            ParseCovered(alreadySent), alreadySent, draftOnly: draftOnly);
+            "parçalar tekrar eklenmedi; onlar yukarıda). Onaylı analizlerin dayandığı kod da eklenmedi: o kod onaydan beri " +
+            "değişmedi ve analiz koda karşı doğrulandı. Satır numaraları günceldir.",
+            covered, alreadySent, draftOnly: draftOnly);
+    }
 
     /// <summary>Dışarıda seçilmiş kod parçalarını aynı biçimde (satır numaralı, dosyaya göre birleşik) yazar.</summary>
     public string RenderParts(string title, string intro, string index, IEnumerable<CodePart> parts, int maxChars) =>
