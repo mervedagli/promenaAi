@@ -2600,13 +2600,30 @@
   }
 
   askBtn.addEventListener("click", () => ask(false));
-  // Temizle: soru, cevap ve adımlar silinir; süreç / ihale tipi ve konular korunur.
+  // Temizle: soru, cevap ve adımlarla birlikte formdaki tüm seçimler sıfırlanır (sayfanın ilk açılıştaki hali).
+  // Cevap kaydedildikten sonraki "Yeni soru sor" ise süreç / ihale tipini, konuları ve modu korur.
+  function resetSelections() {
+    familyEl.value = "";
+    fillScopes();
+    openBranches.clear();
+    openSuggested.clear();
+    setTopics([]);
+    toggleTopicMenu(false);
+    for (const r of modesEl.querySelectorAll("input[name=mode]")) r.checked = false;
+    showModeDesc();
+    setLength(null);
+    showLengthDesc();
+    onSelectionChange();
+    updateAskState();
+    familyEl.focus({ preventScroll: true });
+  }
   document.getElementById("clearBtn").addEventListener("click", () => {
     if (currentRun && !currentRun.finished && !currentRun.stopped && currentRun.jobId &&
         !confirm("Bir inceleme hâlâ sürüyor. Temizlerseniz ekran bu incelemeyi izlemeyi bırakır. Devam edilsin mi?")) return;
     answerFromCatalog = false;
     openEntryKey = null;
     startNewQuestion();
+    resetSelections();
   });
   questionEl.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) ask(false);
