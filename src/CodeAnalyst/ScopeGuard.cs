@@ -37,8 +37,11 @@ public sealed class ScopeGuard(List<ScopeDefinition> scopes, List<ScopeAliasGrou
         return CheckScope(text, scope) ?? CheckNoTopic(text, scope, selectedTopics) ?? CheckTopics(text, scope, selectedTopics);
     }
 
+    // Öneriden analist seçer; seçim sınırından (MaxTopics) biraz fazlası gösterilir ki ilgili konu listeden düşmesin.
+    private const int MaxSuggestions = 6;
+
     /// <summary>Sorudaki ifadelere göre seçili tipe uyan konular (en fazla <paramref name="max"/>; model kullanılmaz).</summary>
-    public List<TopicDefinition> SuggestTopics(string question, ScopeDefinition? scope, int max = ScopeService.MaxTopics)
+    public List<TopicDefinition> SuggestTopics(string question, ScopeDefinition? scope, int max = MaxSuggestions)
     {
         var mentioned = MostSpecific(MentionedTopicIds(Normalize(question), scope));
         // Soruda geçiş sırasına göre değil ayar sırasına göre; tipe özgü konular ortak konulardan önce.

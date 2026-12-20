@@ -113,6 +113,8 @@
     .topic-menu .foot button { background: none; color: var(--accent); padding: 0; font-weight: 600; font-size: 12px; }
     .topic-suggest { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: -2px 0 10px; font-size: 13px; color: var(--muted); }
     .topic-suggest[hidden] { display: none; }
+    .topic-suggest .group { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+    .topic-suggest button.chip .in { opacity: .7; font-weight: 400; }
     .topic-suggest .need { color: var(--warn); font-weight: 600; }
     .topic-suggest button.chip, .mismatch button.chip {
       background: transparent; color: var(--accent); border: 1px solid var(--accent); border-radius: 999px;
@@ -1040,25 +1042,42 @@
       });
       const list = res.ok ? await res.json() : [];
       if (my !== suggestNo) return;   // bu arada soru veya seçim değişti
-      suggestedTopics = list.map((t) => t.id);
+      const ids = list.map((t) => t.id);
+      if (ids.join() !== suggestedTopics.join()) openSuggested.clear();
+      suggestedTopics = ids;
     } catch { suggestedTopics = []; }
     renderTopicSuggest();
+  }
+  // Üst dal seçilemediği için alt konularıyla önerilir: az alt konusu varsa hepsi hemen görünür, çoksa dala tıklayınca açılır.
+  const openSuggested = new Set();
+  const SUGGEST_INLINE = 4;
+  const topicChildren = (t) => visibleTopics().filter((x) => topicParent(x) === t);
+  function topicChip(t, withParent) {
+    const parent = withParent ? topicParent(t) : null;
+    const name = parent ? `<span class="in">${escapeHtml(parent.label)}${t.label.startsWith("→") ? "" : " ›"}</span> ${escapeHtml(t.label)}`
+      : escapeHtml(withParent ? topicLabel(t.id) : t.label.replace(/^→ /, ""));
+    return `<button type="button" class="chip" data-topic="${escapeHtml(t.id)}" title="${escapeHtml(topicPath(t.id))}">` +
+      (isBranch(t) ? `${name} <span aria-hidden="true">▾</span>` : `+ ${name}`) + "</button>";
+  }
+  function suggestParts(t, withParent = true) {
+    if (selectedTopics.includes(t.id)) return "";
+    if (!isBranch(t)) return topicChip(t, withParent);
+    const kids = topicChildren(t);
+    // Bu daldan zaten bir konu seçildiyse dal yeniden önerilmez; kullanıcı açtıysa kalan alt konular görünmeye devam eder.
+    const chosen = selectedTopics.some((id) => topicAncestors(topicById(id)).includes(t));
+    if (chosen && !openSuggested.has(t.id)) return "";
+    if ((kids.length > SUGGEST_INLINE || !withParent) && !openSuggested.has(t.id)) return topicChip(t, withParent);
+    const inner = kids.map((k) => suggestParts(k, false)).join("");
+    return inner && `<span class="group"><span class="in">${escapeHtml(t.label)}:</span>${inner}</span>`;
   }
   function renderTopicSuggest() {
     if (!topicSuggestEl) return;
     // Konu seçildikten sonra da, yer varsa (en fazla maxTopics) seçilmemiş öneriler eklenebilir.
-    const room = selectedTopics.length < maxTopics;
-    const chips = !room ? [] : suggestedTopics
-      .filter((id) => !selectedTopics.includes(id) && visibleTopics().some((t) => t.id === id))
-      .map((id) => `<button type="button" class="chip" data-topic="${escapeHtml(id)}" title="${escapeHtml(topicPath(id))}">${isBranch(topicById(id)) ? `${escapeHtml(topicLabel(id))} ›` : `+ ${escapeHtml(topicLabel(id))}`}</button>`);
-    if (selectedTopics.length > 0) {
-      topicSuggestEl.innerHTML = chips.length ? `<span>Sorunuza uygun diğer konular:</span>${chips.join("")}` : "";
-      topicSuggestEl.hidden = chips.length === 0;
-      return;
-    }
     // Öneri yoksa satır gizli kalır (konunun zorunlu olduğu "Sor" düğmesinin kapalı olmasından anlaşılır).
-    topicSuggestEl.innerHTML = chips.length ? `<span>Sorunuza uygun görünen konular:</span>${chips.join("")}` : "";
-    topicSuggestEl.hidden = chips.length === 0;
+    const chips = selectedTopics.length >= maxTopics ? "" : suggestedTopics
+      .map((id) => visibleTopics().find((t) => t.id === id)).filter(Boolean).map((t) => suggestParts(t)).join("");
+    topicSuggestEl.innerHTML = chips && `<span>${selectedTopics.length ? "Sorunuza uygun diğer konular:" : "Sorunuza uygun görünen konular:"}</span>${chips}`;
+    topicSuggestEl.hidden = !chips;
   }
 
   function toggleTopicMenu(open) {
@@ -1103,7 +1122,15 @@
   document.getElementById("topicSuggest").addEventListener("click", (e) => {
     const chip = e.target.closest("button[data-topic]");
     if (!chip) return;
-    if (isBranch(topicById(chip.dataset.topic))) { e.stopPropagation(); openBranch(chip.dataset.topic); return; }
+    if (isBranch(topicById(chip.dataset.topic))) {
+      e.stopPropagation();
+      openSuggested.add(chip.dataset.topic);
+      renderTopicSuggest();
+      topicSuggestEl.querySelector("button[data-topic]")?.focus({ preventScroll: true });
+      return;
+    }
+    // Dalın altından seçildiyse kalan alt konular da önerilmeye devam etsin.
+    if (chip.closest(".group")) for (const p of topicAncestors(topicById(chip.dataset.topic))) openSuggested.add(p.id);
     setTopics([...selectedTopics, chip.dataset.topic]);
     onSelectionChange();
   });
