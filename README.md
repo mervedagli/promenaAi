@@ -256,6 +256,61 @@ Açmak için `appsettings.Local.json` içinde (örnek: `appsettings.Local.exampl
 
 Durumu model çağırmadan görmek için: `GET /api/sync-status`.
 
+## Sunucuda yayına alma (IIS)
+
+**Ortam:** IIS'te `ASPNETCORE_ENVIRONMENT` tanımlı değilse uygulama **Production** ortamında çalışır
+(`launchSettings.json` yayına girmez). Production'da `appsettings.json` + `appsettings.Production.json` okunur;
+user-secrets okunmaz. Açılış logunda `Hosting environment: Production` görünür. İstenirse `web.config` içinde
+`<environmentVariable name="ASPNETCORE_ENVIRONMENT" value="Production" />` ile açıkça verilir.
+
+**Sunucuya kurulacaklar**
+- .NET 10 Hosting Bundle
+- .NET 10 SDK ve Git (PATH'te): RepoSync repoları `git` ile çeker, kod haritasını `dotnet run --project <CodeMap>` ile üretir.
+- `src/CodeMap` klasörü yayına girmez; sunucuya ayrıca kopyalanır.
+
+**Ayar dosyası:** `src/CodeAnalyst/appsettings.Production.example.json` dosyasını yayınlanan klasöre
+`appsettings.Production.json` adıyla kopyalayıp doldurun (Git'e gönderilmez). Yollar **tam yol** olmalı
+(`RepoSync:BaseDir`, `RepoSync:CodeMapToolProject`, `CodeMap:Path`). Sunucuda `appsettings.Local.json`
+bulundurmayın: en son okunduğu için Production dosyasını ve ortam değişkenlerini ezer.
+
+**Anahtarlar** dosyaya değil, sitenin ortam değişkenlerine (IIS Yöneticisi > site > Configuration Editor >
+`system.webServer/aspNetCore` > `environmentVariables`) yazılır. Boş kalırsa uygulama Azure kimliğine
+(`DefaultAzureCredential`) geçer; şirket içi sunucuda bu çalışmaz.
+
+| Değişken | Ne için |
+|---|---|
+| `OPENAI_FOUNDRY_API_KEY` | GPT ve embedding çağrıları |
+| `Catalog__Key` | Cosmos (katalog, kullanıcılar, kota, kod vektörleri, dokümanlar) |
+| `RepoSync__Pat` | Azure DevOps PAT ("Code: Read") |
+| `Ldap__ServicePassword` | Yalnızca servis hesabı kullanılıyorsa |
+
+**Active Directory:** `Ldap` bölümünü doldurun (bkz. "Giriş: e-posta ve domain şifresi"). Sunucudan domain
+denetleyicisine 636 açık olmalı (`Test-NetConnection <dc> -Port 636`); sunucu domain'e bağlıysa kurumsal CA
+sertifikası zaten güvenilirdir. Erişimi bir AD grubuyla sınırlamak için grubun DN'i `AllowedGroupDns`'e yazılır.
+IIS'te sitede **Anonymous Authentication açık, Windows Authentication kapalı** olmalı (girişi uygulama yapar).
+
+**Uygulama havuzu:** arka planda çalışan işler (repo eşitleme, soru işleri, vektör güncelleme) ve bellekte
+tutulan durum (devam eden sorular, hatalı giriş sayacı) nedeniyle:
+
+| Ayar | Değer |
+|---|---|
+| .NET CLR version | No Managed Code |
+| Start Mode | AlwaysRunning (site: Preload Enabled = True) |
+| Idle Time-out | 0 |
+| Regular Time Interval (geri dönüşüm) | 0 veya gece bir saat |
+| Disable Overlapped Recycle | True |
+| Maximum Worker Processes | 1 |
+| Load User Profile | True (oturum çerezi anahtarları kalıcı olsun) |
+
+**Diğer:** site HTTPS olmalı (giriş ekranından şifre gönderilir). Soru ilerlemesi `text/event-stream` ile akar;
+akış takılırsa site için dinamik sıkıştırmayı kapatın. Önünde ters proxy / yük dengeleyici varsa hatalı giriş
+sayacı herkesi aynı adresten gelmiş sayar; bu durumda ek ayar gerekir. Kod vektörlerini RepoSync açık olan sunucu
+günceller; geliştirme bilgisayarlarında RepoSync'i kapalı tutun.
+
+**Yayından sonra:** `GET /api/sync-status` ile repoların ve haritanın hazır olduğunu, AD hesabıyla girişi (grupta
+olan ve olmayan hesapla), kısa bir soruda token dökümünün geldiğini ve uygulama havuzu yeniden başlatıldıktan sonra
+oturumun düşmediğini kontrol edin.
+
 ## Kod haritası (CodeMap)
 
 `src/CodeMap`, model kullanmadan (API anahtarı ve token gerektirmeden) üç reponun çağrı haritasını çıkarır:

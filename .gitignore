@@ -15,6 +15,8 @@ repos/
 
 # Makineye özel ayarlar (repo yolları, kaynak adları). Örnek: appsettings.Local.example.json
 appsettings.Local.json
+# Sunucu (IIS, Production) ayarları: şirket adresleri içerir, Git'e gönderilmez. Örnek: appsettings.Production.example.json
+appsettings.Production.json
 
 # Gizli bilgiler kesinlikle repoya girmemeli (anahtarlar user-secrets'ta tutulur)
 *.env

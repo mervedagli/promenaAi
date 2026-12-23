@@ -24,7 +24,7 @@ openAi.ApiKey ??= Environment.GetEnvironmentVariable("OPENAI_FOUNDRY_API_KEY");
 // Bu dalda (gpt-modlar) soru cevaplayan bütün modlar GPT'dir: bağlantı ayarı yoksa uygulama açıklamalı bir hatayla durur.
 if (!openAi.Enabled && answerModes.Any(m => m.IsOpenAi))
     throw new InvalidOperationException("OpenAI:Endpoint ve OpenAI:Deployment ayarları boş. Bu dalda Hızlı / Dengeli modları GPT ile " +
-        "çalışır; appsettings.Local.json dosyasına OpenAI bölümünü ekleyin (örnek: appsettings.Local.example.json) ve anahtarı " +
+        "çalışır; appsettings.Local.json (sunucuda appsettings.Production.json) dosyasına OpenAI bölümünü ekleyin (örnek: appsettings.Local.example.json) ve anahtarı " +
         "user-secrets'a (OpenAI:ApiKey) veya OPENAI_FOUNDRY_API_KEY ortam değişkenine koyun.");
 var defaultMode = answerModes.FirstOrDefault(m => m.Default) ?? answerModes[0];
 AnswerModeOptions ResolveMode(string? id, bool fastMode) =>
@@ -51,7 +51,7 @@ static ScopeMismatch? CheckSelection(AskRequest req, ScopeService scopes, ScopeG
 foundry.ApiKey ??= Environment.GetEnvironmentVariable("ANTHROPIC_FOUNDRY_API_KEY");
 
 if (string.IsNullOrWhiteSpace(foundry.ResourceName))
-    throw new InvalidOperationException("Foundry:ResourceName ayarı boş. appsettings.Local.json dosyasını doldurun (örnek: appsettings.Local.example.json).");
+    throw new InvalidOperationException("Foundry:ResourceName ayarı boş. appsettings.Local.json (sunucuda appsettings.Production.json) dosyasını doldurun (örnek: appsettings.Local.example.json).");
 
 var repoSync = builder.Configuration.GetSection("RepoSync").Get<RepoSyncOptions>() ?? new RepoSyncOptions();
 var syncBaseDir = Path.GetFullPath(repoSync.BaseDir, builder.Environment.ContentRootPath);
@@ -69,7 +69,7 @@ foreach (var repo in repos)
     repo.Path = Path.GetFullPath(repo.Path, builder.Environment.ContentRootPath);
     if (!Directory.Exists(repo.Path))
         throw new InvalidOperationException(
-            $"'{repo.Name}' deposu bulunamadı: {repo.Path}. Yolu appsettings.Local.json dosyasında düzeltin " +
+            $"'{repo.Name}' deposu bulunamadı: {repo.Path}. Yolu appsettings.Local.json (sunucuda appsettings.Production.json) dosyasında düzeltin " +
             "(örnek: appsettings.Local.example.json) ya da RepoSync ile RemoteUrl tanımlayın.");
 }
 
