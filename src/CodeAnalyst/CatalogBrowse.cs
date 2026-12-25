@@ -14,7 +14,8 @@ public sealed record CatalogBrowseQuery(
 
 public sealed record CatalogBrowseItem(
     string Id, string ScopeId, string? TopicId, string Question, string ApprovedBy, DateTime ApprovedAt,
-    bool IsVerified, string? Mode, bool UpToDate, List<string> Changes, string? Snippet, List<string> TopicIds, int Version, DateTime? CodeChangedAt);
+    bool IsVerified, string? Mode, bool UpToDate, List<string> Changes, string? Snippet, List<string> TopicIds, int Version, DateTime? CodeChangedAt,
+    double? CostUsd = null);
 
 /// <summary>Durum sayıları: arama ve ihale tipi / konu / onaylayan filtresine göre, durum filtrelerinden önce.</summary>
 public sealed record CatalogBrowseCounts(int Total, int UpToDate, int Changed, int Unverified);
@@ -82,7 +83,7 @@ public static class CatalogBrowser
             x.Entry.IsVerified, x.Entry.Mode, x.Fresh.UpToDate, x.Fresh.Changes,
             terms.Count > 0 && !QuestionMatcher.ContainsAllTerms(x.Entry.Question, terms)
                 ? QuestionMatcher.Snippet($"{x.Entry.Answer}\n{x.Entry.Note}", terms)
-                : null, x.Entry.AllTopicIds, x.Entry.CurrentVersion, x.Fresh.ChangedAt)).ToList();
+                : null, x.Entry.AllTopicIds, x.Entry.CurrentVersion, x.Fresh.ChangedAt, x.Entry.Usage?.CostUsd)).ToList();
 
         return new CatalogBrowseResult(list.Count, page, pageSize, totalPages, items, counts, approvers);
     }

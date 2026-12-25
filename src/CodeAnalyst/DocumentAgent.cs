@@ -18,7 +18,8 @@ public sealed record DocumentTurn(string Question, string Answer);
 /// Cevaptaki kaynakların ([D1 §3.2]) gerçekten var olduğu model kullanılmadan kontrol edilir.
 /// </summary>
 public sealed partial class DocumentAgent(
-    AnthropicClient client, FoundryOptions foundry, AgentOptions agentOptions, DocumentOptions options, ILogger<DocumentAgent> logger)
+    AnthropicClient client, FoundryOptions foundry, AgentOptions agentOptions, DocumentOptions options, PricingOptions pricing,
+    ILogger<DocumentAgent> logger)
 {
     private const string SystemPrompt = """
         Sen Promena'nın e-ihale (e-sourcing) ürünü için yazılmış analiz dokümanlarını okuyup iş analistlerinin sorularını
@@ -96,7 +97,8 @@ public sealed partial class DocumentAgent(
             logger.LogInformation("Doküman sorusu | {Docs} doküman | {Usage} | Soru: {Question}",
                 docs.Count, usage, question.Length > 80 ? question[..80] + "…" : question);
             if (usage.Requests > 0)
-                await emit(new AgentEvent("usage", JsonSerializer.Serialize(new { mode = "Doküman", phases = new[] { usage.ToReport("Doküman sorusu") } })));
+                await emit(new AgentEvent("usage", JsonSerializer.Serialize(new { mode = "Doküman", phases = new[] { usage.ToReport("Doküman sorusu", pricing) },
+                    costUsd = usage.CostUsd(pricing), pricing = AnalystAgent.PricingReport(pricing) })));
         }
     }
 

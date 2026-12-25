@@ -16,7 +16,7 @@ public sealed partial class AnalystAgent(
     AnthropicClient client, CodeTools tools, CodeMapService codeMap, EvidenceBuilder evidence,
     FoundryOptions foundry, AgentOptions agentOptions, OpenAiOptions openAi, IHttpClientFactory httpFactory,
     NarrowingOptions narrowing, PackNarrower narrower, RelatedAnswerService relatedAnswers, VectorSearchService vectors,
-    EmbeddingOptions embedding, ScopeGuard guard,
+    EmbeddingOptions embedding, ScopeGuard guard, PricingOptions pricing,
     ILogger<AnalystAgent> logger)
 {
     // Araç çıktısı konuşmaya eklenir ve sonraki her adımda yeniden gönderilir; küçük tutmak maliyeti doğrudan düşürür.
@@ -43,9 +43,10 @@ public sealed partial class AnalystAgent(
             logger.LogInformation("Token kullanımı | Mod: {Mode} | 1. aşama: {Draft} | 2. aşama: {Verify} | Soru: {Question}",
                 mode.Id, draftUsage, verifyUsage, question.Length > 80 ? question[..80] + "…" : question);
             // Ekran bu JSON'dan anlaşılır bir özet ve aşama tablosu çizer.
-            var phases = new List<object> { draftUsage.ToReport("1. aşama · İnceleme") };
-            if (verifyUsage.Requests > 0) phases.Add(verifyUsage.ToReport("2. aşama · Doğrulama"));
-            await emit(new AgentEvent("usage", JsonSerializer.Serialize(new { mode = mode.Label, phases })));
+            var phases = new List<object> { draftUsage.ToReport("1. aşama · İnceleme", pricing) };
+            if (verifyUsage.Requests > 0) phases.Add(verifyUsage.ToReport("2. aşama · Doğrulama", pricing));
+            var costUsd = draftUsage.CostUsd(pricing) + verifyUsage.CostUsd(pricing);
+            await emit(new AgentEvent("usage", JsonSerializer.Serialize(new { mode = mode.Label, phases, costUsd, pricing = PricingReport(pricing) })));
         }
     }
 
@@ -147,7 +148,7 @@ public sealed partial class AnalystAgent(
         }
 
         // 2. Aşama: doğrulama AYNI konuşmanın devamında yapılır. Sistem talimatı, başlangıç paketi, okunan kod ve
-        // taslak önbellekten (onda bir fiyatla) okunur; yalnızca doğrulama talimatı ve konuşmada henüz olmayan
+        // taslak önbellekten (Sol'da yirmide bir fiyatla) okunur; yalnızca doğrulama talimatı ve konuşmada henüz olmayan
         // kod parçaları (ek kanıt paketi) yeni gönderilir.
         // Taslak ekranda gösterilmez: analist yalnızca doğrulamadan geçmiş son hali (ya da doğrulama tamamlanamazsa
         // uyarılı "doğrulanmamış" hali) görür. Bekleme süresince adım listesinde ilerleme bilgisi gösterilir.
@@ -227,6 +228,13 @@ public sealed partial class AnalystAgent(
         "elindeki kod cevap için yetiyorsa daha fazla okuma yapmadan cevabı yaz. \"Hayır / yok\" diyeceksen önce en az bir kez ara.)";
 
     /// <summary>Bir soruda harcanan token'ların dökümü (faturalama 4 ayrı kalemden oluşur).</summary>
+    /// <summary>Ekranın maliyet açıklaması için fiyatlar (milyon token başına dolar).</summary>
+    public static object PricingReport(PricingOptions p) => new
+    {
+        model = p.Model, input = p.InputUsdPerMillion, cached = p.CachedInputUsdPerMillion, output = p.OutputUsdPerMillion,
+        cachedRatio = p.CachedRatio,
+    };
+
     public sealed class UsageTotals
     {
         public long Requests;
@@ -247,13 +255,18 @@ public sealed partial class AnalystAgent(
         public long TotalInput => InputTokens + CacheWriteTokens + CacheReadTokens;
 
         /// <summary>
-        /// Faturaya yansıyan girdi, normal girdi token'ı karşılığı olarak: önbellekten okuma 0,1 kat,
-        /// 5 dakikalık önbelleğe yazma 1,25 kat, 1 saatlik önbelleğe yazma 2 kat, diğer girdi tam fiyat.
+        /// Faturaya yansıyan girdi, normal girdi token'ı karşılığı olarak: önbellekten okuma modelin önbellek oranıyla
+        /// (Sol: 0,05 kat), önbelleğe yazma ayardaki çarpanlarla (yalnızca Claude), diğer girdi tam fiyat.
         /// </summary>
-        public long BilledInputEquivalent => (long)Math.Round(InputTokens + (CacheWriteTokens - CacheWrite1hTokens) * 1.25
-            + CacheWrite1hTokens * 2.0 + CacheReadTokens * 0.1);
+        public long BilledInputEquivalent(PricingOptions p) => (long)Math.Round(InputTokens
+            + (CacheWriteTokens - CacheWrite1hTokens) * p.CacheWriteMultiplier + CacheWrite1hTokens * p.CacheWrite1hMultiplier
+            + CacheReadTokens * p.CachedRatio);
 
-        public object ToReport(string name) => new
+        /// <summary>Bu aşamanın dolar maliyeti (modelin liste fiyatlarıyla).</summary>
+        public double CostUsd(PricingOptions p) =>
+            (BilledInputEquivalent(p) * p.InputUsdPerMillion + OutputTokens * p.OutputUsdPerMillion) / 1_000_000d;
+
+        public object ToReport(string name, PricingOptions pricing) => new
         {
             name,
             requests = Requests,
@@ -263,7 +276,8 @@ public sealed partial class AnalystAgent(
             cacheWrite = CacheWriteTokens,
             cacheWrite1h = CacheWrite1hTokens,
             uncached = InputTokens,
-            billedInput = BilledInputEquivalent,
+            billedInput = BilledInputEquivalent(pricing),
+            costUsd = Math.Round(CostUsd(pricing), 6),
             output = OutputTokens,
             toolCalls = Tools.Count,
             toolChars = Tools.Sum(t => (long)t.Chars),

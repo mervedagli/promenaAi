@@ -255,7 +255,7 @@ olarak, yalnızca ad ve yer bilgisiyle verilir).
 | **A. Analiz yok** | **Tam paket** | – | Model her şeyi koddan çıkaracak |
 | **B. Zayıf analiz** (benzerlik 0,35–0,5) | **Tam paket** | Sorunun altına | Analiz yardımcı olur ama soruyu tam karşılamayabilir; tam paketin önbelleği bozulmasın |
 | **C. Güçlü analiz** (≥ 0,5, `StrongAnalysisScore`) | **Dar paket** (≈ 28.000 karakter, `TargetCharsWithAnalysis`) | Paketin başına | Soru büyük ölçüde analizden cevaplanacak; tam paket gereksiz |
-| **D. Güçlü analiz ama aynı tip+konuda tam paket son 25 dakikada gönderilmiş** | **Tam paket** | Sorunun altına | Tam paket önbellekte; önbellekten okumak (onda bir fiyat) dar paketten ucuz |
+| **D. Güçlü analiz ama aynı tip+konuda tam paket son 25 dakikada gönderilmiş** | **Tam paket** | Sorunun altına | Tam paket önbellekte; önbellekten okumak (Sol'da yirmide bir fiyat) dar paketten ucuz |
 
 C durumu, genel daraltma ayarı (`Narrowing:Enabled`) kapalı olsa da `Narrowing:NarrowWithAnalysis` (varsayılan açık)
 sayesinde çalışır. Ayrıca soru konunun tamamını istiyorsa ("tüm kurallar…") ya da daraltma paketi küçültmüyorsa tam paket
@@ -326,7 +326,7 @@ Model: Foundry üzerinde GPT, **Responses API** (`…/openai/v1/responses`), `Ht
 |---|---|
 | `store: false` | Şirket kodu OpenAI tarafında saklanmaz. Bu yüzden her turda konuşmanın tamamı yeniden gönderilir |
 | `include: reasoning.encrypted_content` | Modelin şifreli düşüncesi geri alınıp sonraki turda geri verilir (aksi halde model her turda düşünmeye baştan başlar) |
-| `prompt_cache_key` | Aynı tip + konudaki istekler aynı önbelleğe düşer; tekrar gönderilen başlangıç kısmı onda bir fiyatla okunur |
+| `prompt_cache_key` | Aynı tip + konudaki istekler aynı önbelleğe düşer; tekrar gönderilen başlangıç kısmı indirimli (Sol'da yirmide bir) fiyatla okunur |
 | `reasoning.effort` | Hızlı: low, Dengeli: medium |
 | `text.verbosity` | Kısa cevap: low, Detaylı: high (desteklenmiyorsa istek bu alan olmadan tekrarlanır) |
 
@@ -459,12 +459,17 @@ Model araç kullanamaz (`maxTurns = 0`); tek istekte son cevabı yazar.
 | Sütun | Anlamı |
 |---|---|
 | Gönderilen girdi | O aşamada modele giden toplam girdi |
-| Önbellekten | Bunun önbellekten okunan kısmı (onda bir fiyat) |
+| Önbellekten | Bunun önbellekten okunan kısmı (Sol'da yirmide bir fiyat) |
 | Tam fiyat / yazma | Önbellekte olmayan kısım |
-| Faturalanan karşılığı | tam fiyat + önbellek × 0,1 (yaklaşık) |
-| Çıktı | Cevap + düşünme (girdiden yaklaşık 8 kat pahalı) |
+| Faturalanan karşılığı | tam fiyat + önbellek × (önbellek fiyatı ÷ girdi fiyatı; Sol'da 0,05) |
+| Çıktı | Cevap + düşünme (Sol'da girdiden 5 kat pahalı) |
+| Maliyet | Faturalanan karşılığı × girdi fiyatı + çıktı × çıktı fiyatı (dolar) |
 
-**Kota:** Aynı veri `quota.Track` ile kullanıcının aylık toplamına (Cosmos) yazılır; hak bitince Adım 3'te model çağrılmaz.
+**Fiyatlar** `appsettings.json` → `Pricing` bölümündedir (milyon token başına dolar; varsayılan GPT-6.2 Sol: girdi 2, önbellekten 0,10, çıktı 10). Model değişirse yalnızca buradan güncellenir.
+
+**Kota:** Aynı veri `quota.Track` ile kullanıcının aylık toplamına (Cosmos) yazılır; ayın ölçülen dolar maliyeti de (`costUsd`) yanına eklenir ve Kullanıcılar sayfasında gösterilir. Hak bitince Adım 3'te model çağrılmaz.
+
+**Onaylı sorular:** Cevap onaylanırken token sayıları kayda eklenir (`usage`: girdi, önbellekten, çıktı, istek, süre); dolar tutarını sunucu kendi fiyatlarıyla hesaplar. Kayıtlı sorular listesinde maliyet rozeti, ayrıntıda token ve maliyet satırı görünür. Bu alan eklenmeden önce onaylanan kayıtlarda yoktur.
 
 ---
 

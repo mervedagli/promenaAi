@@ -53,6 +53,9 @@ public sealed class CatalogEntry
 
     [JsonIgnore] public bool IsEdited => !string.IsNullOrEmpty(OriginalAnswer);
 
+    /// <summary>Cevabın üretilmesinde harcanan token ve maliyet (onay anında kaydedilir; eski kayıtlarda yoktur).</summary>
+    [JsonPropertyName("usage"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public CatalogUsage? Usage { get; set; }
+
     /// <summary>Cevabın dayandığı kod parçaları ve onay anındaki parmak izleri.</summary>
     [JsonPropertyName("sources")] public List<SourceRef> Sources { get; set; } = [];
 
@@ -87,7 +90,7 @@ public sealed class CatalogEntry
     {
         Version = CurrentVersion, Question = Question, Answer = Answer, Note = Note, ApprovedBy = ApprovedBy,
         ApprovedAt = ApprovedAt, Mode = Mode, Verified = Verified, OriginalAnswer = OriginalAnswer,
-        TopicId = TopicId, TopicIds = TopicIds,
+        TopicId = TopicId, TopicIds = TopicIds, Usage = Usage,
     };
 }
 
@@ -131,6 +134,22 @@ public sealed class CatalogVersion
     [JsonPropertyName("originalAnswer")] public string? OriginalAnswer { get; set; }
     [JsonPropertyName("topicId")] public string? TopicId { get; set; }
     [JsonPropertyName("topicIds")] public List<string>? TopicIds { get; set; }
+    [JsonPropertyName("usage"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public CatalogUsage? Usage { get; set; }
+}
+
+/// <summary>
+/// Onaylı cevabın üretim maliyeti: modele gönderilen girdi (önbellekten okunan dahil), çıktı, istek sayısı ve
+/// onay anındaki fiyatlarla hesaplanan dolar tutarı. Maliyet sunucuda hesaplanır (ekrandan gelen tutar kullanılmaz).
+/// </summary>
+public sealed class CatalogUsage
+{
+    [JsonPropertyName("inputTokens")] public long InputTokens { get; set; }
+    [JsonPropertyName("cachedTokens")] public long CachedTokens { get; set; }
+    [JsonPropertyName("outputTokens")] public long OutputTokens { get; set; }
+    [JsonPropertyName("requests")] public int Requests { get; set; }
+    [JsonPropertyName("seconds")] public double Seconds { get; set; }
+    [JsonPropertyName("costUsd")] public double CostUsd { get; set; }
+    [JsonPropertyName("model")] public string? Model { get; set; }
 }
 
 /// <summary>Cevabın dayandığı bir kod parçası.</summary>

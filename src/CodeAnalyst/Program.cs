@@ -37,6 +37,22 @@ static string[] TopicIdsOf(string? topicId, string[]? topicIds) =>
     (topicIds is { Length: > 0 } ? topicIds : string.IsNullOrEmpty(topicId) ? [] : [topicId])
     .Where(t => !string.IsNullOrWhiteSpace(t)).Distinct().ToArray();
 
+// Onaylanan cevabın token ve maliyeti: sayılar ekrandan gelir, tutar sunucudaki fiyatlarla hesaplanır.
+static CatalogUsage? UsageOf(AnswerUsageRequest? u, PricingOptions pricing)
+{
+    if (u == null || u.InputTokens < 0 || u.CachedTokens < 0 || u.OutputTokens < 0 || u.InputTokens + u.OutputTokens == 0) return null;
+    const long max = 100_000_000;
+    var input = Math.Min(u.InputTokens, max);
+    var cached = Math.Min(u.CachedTokens, input);
+    var output = Math.Min(u.OutputTokens, max);
+    return new CatalogUsage
+    {
+        InputTokens = input, CachedTokens = cached, OutputTokens = output,
+        Requests = Math.Clamp(u.Requests, 0, 10_000), Seconds = Math.Clamp(Math.Round(u.Seconds), 0, 86_400),
+        CostUsd = Math.Round(pricing.Cost(input - cached, cached, output), 6), Model = pricing.Model,
+    };
+}
+
 // Adres parametresi: "a,b,c" → [a, b, c].
 static string[] SplitIds(string? value) =>
     string.IsNullOrWhiteSpace(value) ? [] : value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -110,6 +126,9 @@ builder.Services.AddSingleton<AnthropicClient>(_ =>
     return new AnthropicFoundryClient(credentials);
 });
 builder.Services.AddSingleton(openAi);
+// Model fiyatları: token dökümündeki, kullanıcılardaki ve kayıtlı sorulardaki dolar maliyeti bununla hesaplanır.
+var pricing = builder.Configuration.GetSection("Pricing").Get<PricingOptions>() ?? new PricingOptions();
+builder.Services.AddSingleton(pricing);
 builder.Services.AddHttpClient("openai", c => c.Timeout = TimeSpan.FromMinutes(Math.Max(1, openAi.TimeoutMinutes)));
 // Paketi soruya göre daraltma + benzer onaylı cevapları bağlam olarak verme (varsayılan kapalı: "Narrowing:Enabled").
 builder.Services.AddSingleton(builder.Configuration.GetSection("Narrowing").Get<NarrowingOptions>() ?? new NarrowingOptions());
@@ -277,7 +296,7 @@ app.MapGet("/api/catalog", async (string? scope, string? topic, CatalogService c
         return Results.Json(entries.Select(e =>
         {
             var f = tracker.Check(e);
-            return new { e.Id, e.ScopeId, e.TopicId, topicIds = e.AllTopicIds, version = e.CurrentVersion, codeChangedAt = f.ChangedAt, e.Question, e.ApprovedBy, e.ApprovedAt, e.IsVerified, e.Mode, f.UpToDate, f.Changes };
+            return new { e.Id, e.ScopeId, e.TopicId, topicIds = e.AllTopicIds, version = e.CurrentVersion, codeChangedAt = f.ChangedAt, e.Question, e.ApprovedBy, e.ApprovedAt, e.IsVerified, e.Mode, f.UpToDate, f.Changes, costUsd = e.Usage?.CostUsd };
         }));
     }
     catch (Exception ex) when (ex is CosmosException or InvalidOperationException or Azure.Identity.AuthenticationFailedException)
@@ -390,7 +409,7 @@ app.MapGet("/api/audit", async (string? scope, int? limit, bool? full, CatalogSe
 
 // Analistin onayladığı cevabı kataloğa kaydeder. Dayanaklar (metotlar ve parmak izleri) sunucuda hesaplanır.
 app.MapPost("/api/catalog", async (SaveCatalogRequest req, CatalogService catalog, SourceTracker tracker, VectorSyncTrigger vectorSync,
-    HttpContext http, ILogger<Program> logger, CancellationToken ct) =>
+    PricingOptions pricing, HttpContext http, ILogger<Program> logger, CancellationToken ct) =>
 {
     if (!catalog.IsConfigured) return Results.Json(new { error = "Katalog yapılandırılmadı." }, statusCode: 503);
     if (string.IsNullOrWhiteSpace(req.Question) || string.IsNullOrWhiteSpace(req.Answer))
@@ -416,6 +435,7 @@ app.MapPost("/api/catalog", async (SaveCatalogRequest req, CatalogService catalo
         // Onaylayan cevabı düzenlediyse modelin ilk metni de saklanır (kimin neyi değiştirdiği görülebilsin).
         OriginalAnswer = !string.IsNullOrWhiteSpace(req.OriginalAnswer) && req.OriginalAnswer != req.Answer ? req.OriginalAnswer : null,
         Sources = tracker.ExtractSources(req.Answer, req.ScopeId),
+        Usage = UsageOf(req.Usage, pricing),
     };
 
     try
@@ -679,7 +699,7 @@ async Task<IResult> AdminCall(QuotaService quota, HttpContext http, ILogger logg
     }
 }
 
-app.MapGet("/api/admin/users", (QuotaService quota, QuotaOptions quotaOptions, HttpContext http, ILogger<Program> logger) =>
+app.MapGet("/api/admin/users", (QuotaService quota, QuotaOptions quotaOptions, PricingOptions pricing, HttpContext http, ILogger<Program> logger) =>
     AdminCall(quota, http, logger, async () =>
     {
         var settings = await quota.GetSettingsAsync(http.RequestAborted);
@@ -693,6 +713,7 @@ app.MapGet("/api/admin/users", (QuotaService quota, QuotaOptions quotaOptions, H
             configDefault = quotaOptions.MonthlyTokens,
             defaultChangedBy = settings.ChangedBy,
             defaultChangedAt = settings.ChangedAt,
+            pricing = AnalystAgent.PricingReport(pricing),
             users = users.OrderByDescending(u => u.Status.Used).ThenBy(u => u.User.Email).Select(u => new
             {
                 email = u.User.Email,
@@ -705,6 +726,9 @@ app.MapGet("/api/admin/users", (QuotaService quota, QuotaOptions quotaOptions, H
                 used = u.Status.Used,
                 remaining = u.Status.Remaining,
                 questions = u.Status.Questions,
+                // Bu ayın ölçülen maliyeti ve karşılık geldiği token (maliyet kaydından önceki kullanım bunun dışında).
+                costUsd = u.User.Months.GetValueOrDefault(QuotaService.CurrentMonth())?.CostUsd ?? 0,
+                costTokens = u.User.Months.GetValueOrDefault(QuotaService.CurrentMonth())?.CostTokens ?? 0,
                 limitChangedBy = u.User.LimitChangedBy,
                 limitChangedAt = u.User.LimitChangedAt,
             }),
@@ -746,7 +770,10 @@ public sealed record NarrowingPreviewRequest(string Question, string? ScopeId = 
     bool Force = false, bool NoRelated = false, bool IncludePack = false, double? SemanticWeight = null);
 public sealed record EvidencePreviewRequest(string Draft, string? ScopeId = null, string? TopicId = null, string[]? TopicIds = null);
 public sealed record SaveCatalogRequest(string Question, string Answer, string? ApprovedBy, string? ScopeId = null, string? TopicId = null,
-    string? Note = null, string? Mode = null, bool? Verified = null, string? OriginalAnswer = null, string[]? TopicIds = null);
+    string? Note = null, string? Mode = null, bool? Verified = null, string? OriginalAnswer = null, string[]? TopicIds = null,
+    AnswerUsageRequest? Usage = null);
+/// <summary>Ekranın token dökümünden gelen sayılar (maliyet sunucuda bunlardan hesaplanır).</summary>
+public sealed record AnswerUsageRequest(long InputTokens, long CachedTokens, long OutputTokens, int Requests, double Seconds);
 public sealed record SourcesPreviewRequest(string Answer, string? ScopeId = null);
 public sealed record CatalogMatchRequest(string Question, string? ScopeId = null, string? TopicId = null, string[]? TopicIds = null);
 

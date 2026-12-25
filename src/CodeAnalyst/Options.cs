@@ -393,3 +393,28 @@ public sealed class TopicDefinition
     public bool ValidationsOnly => string.Equals(PackFocus, "validations", StringComparison.OrdinalIgnoreCase);
     public bool ScreenOnly => string.Equals(PackFocus, "screen", StringComparison.OrdinalIgnoreCase);
 }
+
+/// <summary>
+/// Modelin liste fiyatları ("Pricing"), milyon token başına ABD doları. Token dökümündeki maliyet, kullanıcı başına
+/// harcama ve kayıtlı sorulardaki maliyet bunlarla hesaplanır. Varsayılanlar GPT-6.2 Sol (Global Standard) içindir;
+/// model veya bölge değişirse buradan güncellenir.
+/// </summary>
+public sealed class PricingOptions
+{
+    public string Model { get; set; } = "gpt-6.2-sol";
+    public double InputUsdPerMillion { get; set; } = 2.00;
+    public double CachedInputUsdPerMillion { get; set; } = 0.10;
+    public double OutputUsdPerMillion { get; set; } = 10.00;
+
+    /// <summary>Önbelleğe yazma çarpanları (yalnızca Claude yolunda raporlanır; GPT'de yazma ayrıca ücretlenmez).</summary>
+    public double CacheWriteMultiplier { get; set; } = 1.25;
+    public double CacheWrite1hMultiplier { get; set; } = 2.0;
+
+    /// <summary>Önbellekten okunan girdinin tam fiyata oranı (Sol: 0,10 / 2,00 = 0,05).</summary>
+    public double CachedRatio => InputUsdPerMillion > 0 ? CachedInputUsdPerMillion / InputUsdPerMillion : 0;
+
+    /// <summary>Önbelleksiz girdi, önbellekten girdi ve çıktı token'larının dolar karşılığı.</summary>
+    public double Cost(long uncachedInput, long cachedInput, long output) =>
+        (uncachedInput * InputUsdPerMillion + cachedInput * CachedInputUsdPerMillion + output * OutputUsdPerMillion) / 1_000_000d;
+}
+

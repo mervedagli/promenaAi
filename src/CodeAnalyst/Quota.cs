@@ -69,6 +69,13 @@ public sealed class MonthUsage
 {
     [JsonPropertyName("tokens")] public long Tokens { get; set; }
     [JsonPropertyName("questions")] public int Questions { get; set; }
+
+    /// <summary>
+    /// Ölçülen dolar maliyeti (modelin fiyatlarıyla) ve bu maliyetin karşılık geldiği token. Maliyet kaydı eklenmeden
+    /// önceki kullanımda ikisi de 0'dır; o kısım (Tokens − CostTokens) ekranda tahmini fiyatla gösterilir.
+    /// </summary>
+    [JsonPropertyName("costUsd")] public double CostUsd { get; set; }
+    [JsonPropertyName("costTokens")] public long CostTokens { get; set; }
 }
 
 /// <summary>
@@ -237,7 +244,7 @@ public sealed class QuotaService(QuotaOptions options, CatalogOptions cosmos, IL
     }
 
     /// <summary>Bir incelemenin harcadığı token'ı kullanıcının bu ayına ekler.</summary>
-    public async Task<QuotaStatus> AddUsageAsync(string email, long tokens, CancellationToken ct)
+    public async Task<QuotaStatus> AddUsageAsync(string email, long tokens, CancellationToken ct, double? costUsd = null)
     {
         var users = await GetUsersAsync(ct);
         var id = Key(email);
@@ -250,6 +257,11 @@ public sealed class QuotaService(QuotaOptions options, CatalogOptions cosmos, IL
             if (!user.Months.TryGetValue(month, out var usage)) user.Months[month] = usage = new MonthUsage();
             usage.Tokens += tokens;
             usage.Questions++;
+            if (costUsd is { } cost)
+            {
+                usage.CostUsd += cost;
+                usage.CostTokens += tokens;
+            }
             user.LastSeenAt = now;
             try
             {
@@ -304,7 +316,7 @@ public sealed class QuotaService(QuotaOptions options, CatalogOptions cosmos, IL
         if (tokens <= 0) return;
         try
         {
-            var status = await AddUsageAsync(user, tokens, CancellationToken.None);
+            var status = await AddUsageAsync(user, tokens, CancellationToken.None, CostFromUsageEvent(e.Text));
             job.Add(new AgentEvent("quota", JsonSerializer.Serialize(status, JsonSerializerOptions.Web)));
         }
         catch (Exception ex) when (ex is CosmosException or InvalidOperationException or AuthenticationFailedException)
@@ -334,6 +346,17 @@ public sealed class QuotaService(QuotaOptions options, CatalogOptions cosmos, IL
             return total;
         }
         catch (JsonException) { return 0; }
+    }
+
+    /// <summary>"usage" olayının JSON'undan dolar maliyeti; eski biçimde (maliyet yoksa) null.</summary>
+    public static double? CostFromUsageEvent(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.TryGetProperty("costUsd", out var c) && c.TryGetDouble(out var v) && v >= 0 ? v : null;
+        }
+        catch (JsonException) { return null; }
     }
 
     // Öncelik: kişiye özel hak (sayfadan) > ayar dosyasındaki Overrides > varsayılan (sayfadan veya ayardan).
