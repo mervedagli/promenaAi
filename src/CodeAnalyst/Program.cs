@@ -201,6 +201,19 @@ app.MapGet("/api/scope-preview", (string? scope, string? topic, ScopeService sco
                         string.Join("\n", s.Files.OrderBy(f => f).Take(300)));
 });
 
+// Model çağırmadan: soru seçimle uyuşuyor mu ve modele hangi program notlarıyla gidecek (kontrol amaçlı).
+app.MapGet("/api/question-notes", (string? scope, string? topic, string? q, ScopeService scopes, ScopeGuard guard) =>
+{
+    var scopeDef = scopes.FindScope(scope);
+    var selected = scopes.ResolveTopics(scopeDef, SplitIds(topic));
+    var mismatch = guard.Check(q ?? "", scopeDef, selected);
+    var notes = guard.QuestionNotes(q ?? "", scopeDef, selected);
+    return Results.Text(
+        $"Tip: {scopeDef?.Label ?? "-"}\nKonular: {string.Join(", ", selected.Select(t => t.Label))}\nSoru: {q}\n\n" +
+        (mismatch != null ? $"UYUŞMAZLIK ({mismatch.Kind}): {mismatch.Message}\n" : "Uyuşmazlık yok.\n") +
+        (notes.Count > 0 ? "\nModele eklenecek notlar:\n" + string.Join("\n", notes) : "\nModele eklenecek not yok."));
+});
+
 // Model çağırmadan, verilen bir taslaktan kanıt paketinin nasıl oluşacağını görmek için (kontrol amaçlı).
 // Model çağırmadan 1. aşamanın başlangıç paketini görmek için (kontrol amaçlı).
 app.MapGet("/api/starter-preview", (string? scope, string? topic, EvidenceBuilder evidence, ScopeService scopes) =>

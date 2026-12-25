@@ -16,7 +16,7 @@ public sealed partial class AnalystAgent(
     AnthropicClient client, CodeTools tools, CodeMapService codeMap, EvidenceBuilder evidence,
     FoundryOptions foundry, AgentOptions agentOptions, OpenAiOptions openAi, IHttpClientFactory httpFactory,
     NarrowingOptions narrowing, PackNarrower narrower, RelatedAnswerService relatedAnswers, VectorSearchService vectors,
-    EmbeddingOptions embedding,
+    EmbeddingOptions embedding, ScopeGuard guard,
     ILogger<AnalystAgent> logger)
 {
     // Araç çıktısı konuşmaya eklenir ve sonraki her adımda yeniden gönderilir; küçük tutmak maliyeti doğrudan düşürür.
@@ -109,7 +109,12 @@ public sealed partial class AnalystAgent(
             await emit(new AgentEvent("step", answerLength == "short"
                 ? "Kısa cevap seçildi: kısa ve net cevap istenecek"
                 : "Evet/hayır sorusu algılandı: kısa ve net cevap istenecek"));
-        var questionText = question + (closed ? QuestionShape.ShortAnswerNoteFor(question) : longAnswer ? QuestionShape.LongAnswerNote : "") + BudgetNote(mode.MaxToolTurns)
+        // Seçili tipte tanımlı olmayan bir konu soruluyorsa (ör. Japon'da baz fiyat) program notu: model seçili konuyu
+        // sorulan kavramın yerine koymasın, kodda arasın. Not soruyla gider; ortak önbellek bloğunu bozmaz.
+        var notes = guard.QuestionNotes(question, scope.Scope, scope.Topics);
+        foreach (var note in notes)
+            await emit(new AgentEvent("step", note.Split(". ")[0].Replace("Not (program tespiti): ", "") + "; model kodda arayıp doğrulayacak"));
+        var questionText = question + (notes.Count > 0 ? "\n\n" + string.Join("\n", notes) : "") + (closed ? QuestionShape.ShortAnswerNoteFor(question) : longAnswer ? QuestionShape.LongAnswerNote : "") + BudgetNote(mode.MaxToolTurns)
             + (analyses.Length > 0 ? "\n\n" + analyses : "") + nearby;
         firstContent.Add(new TextBlockParam { Text = "## Soru\n" + questionText });
         List<MessageParam> conversation = [new UserMessageParam { Content = firstContent }];
