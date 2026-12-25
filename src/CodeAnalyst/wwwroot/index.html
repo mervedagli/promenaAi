@@ -702,7 +702,7 @@
     <a href="/">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg>
       Ana Sayfa</a>
-    <a href="/sor" aria-current="page">
+    <a href="/ask" aria-current="page">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4A2.5 2.5 0 0 1 3 13.5"/><path d="M8 8h8M8 11.5h5"/></svg>
       Soru Sor</a>
     <a href="/rules" id="rulesNavLink">
@@ -1168,7 +1168,7 @@
       selectScope(incoming.get("scope"));
       setTopics((incoming.get("topic") || "").split(",").filter(Boolean));
       questionEl.value = incoming.get("question");
-      history.replaceState(null, "", "/sor");
+      history.replaceState(null, "", "/ask");
       try { sessionStorage.removeItem("kodAnalistRun"); } catch { }   // eski inceleme yerine bu soru gösterilsin
       setTimeout(() => questionEl.focus(), 0);
     }

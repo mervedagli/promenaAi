@@ -144,12 +144,14 @@ if (authSettings.Mode == "ldap" && !app.Services.GetRequiredService<LdapOptions>
 app.UsePromenaAuth(authSettings);
 
 // Sayfalar: Dokümanlar linki ayara göre sunucuda çıkarılır (DocumentEndpoints.Page).
-// "/" karşılama (Ana Sayfa), "/sor" soru sorma ekranı. Eski "/?question=..." bağlantıları "/sor"a yönlenir.
+// "/" karşılama (Ana Sayfa), "/ask" soru sorma ekranı. Eski "/?question=..." ve "/sor" bağlantıları "/ask"a yönlenir.
 app.MapGet("/", (IWebHostEnvironment env, HttpContext http) => http.Request.QueryString.HasValue
-    ? Results.Redirect("/sor" + http.Request.QueryString.Value)
+    ? Results.Redirect("/ask" + http.Request.QueryString.Value)
     : DocumentEndpoints.Page(env, http, "home.html"));
 app.MapGet("/home.html", (IWebHostEnvironment env, HttpContext http) => DocumentEndpoints.Page(env, http, "home.html"));
-app.MapGet("/sor", (IWebHostEnvironment env, HttpContext http) => DocumentEndpoints.Page(env, http, "index.html"));
+app.MapGet("/ask", (IWebHostEnvironment env, HttpContext http) => DocumentEndpoints.Page(env, http, "index.html"));
+// Eski Türkçe adres (/sor) kaydedilmiş olabilir: soru parametreleriyle birlikte yeni adrese yönlendir.
+app.MapGet("/sor", (HttpContext http) => Results.Redirect("/ask" + http.Request.QueryString.Value));
 app.MapGet("/index.html", (IWebHostEnvironment env, HttpContext http) => DocumentEndpoints.Page(env, http, "index.html"));
 app.MapGet("/kilavuz", (IWebHostEnvironment env, HttpContext http) => DocumentEndpoints.Page(env, http, "kilavuz.html"));
 app.MapGet("/kilavuz.html", (IWebHostEnvironment env, HttpContext http) => DocumentEndpoints.Page(env, http, "kilavuz.html"));
