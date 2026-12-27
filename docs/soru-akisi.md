@@ -494,7 +494,7 @@ Program ayrıca `editRatio` (onaylarken metnin kelime bazında ne kadar değişt
 
 Kayıtlı sorular ayrıntısında beyan, tekrar kullanım, yeniden incelenme, güven oranı (en az 3 sinyal varsa) ve görüntülenme sayısı görünür.
 
-**Raporlar sayfası** (`/reports`, yalnızca `Quota:Admins` listesindekiler): seçilen dönem (bu ay, geçen ay, son 3 ay, bu yıl, tümü, özel) için `GET /api/admin/report?from=yyyy-MM&to=yyyy-MM`.
+**Raporlar sayfası** (`/reports`, `Quota:Admins` listesindekiler ve Kullanıcılar sayfasında "Rapor" yetkisi verilenler): seçilen dönem (bu ay, geçen ay, son 3 ay, bu yıl, tümü, özel) için `GET /api/admin/report?from=yyyy-MM&to=yyyy-MM`.
 
 | Gösterge | Kaynak |
 |---|---|
@@ -514,7 +514,9 @@ Excel'e aktarma noktalı virgüllü CSV (Türkçe Excel'de doğrudan açılır);
 | Soru (`canAsk`) | `POST /api/ask`, `POST /api/docs/ask` (403) | "Sor" yalnızca kayıtlı sorularda arar; bulunamazsa model çalışmaz. "Modele sor" / "Yeniden incele" kapalıdır |
 | Onay (`canApprove`) | `POST /api/catalog`, kayıt ve sürüm silme (403) | Onay formu yerine açıklama; Kayıtlı sorularda silme düğmeleri gizli |
 
-Yetkiler okunamazsa (Cosmos erişilemezse) istek engellenmez, hata loglanır. Ekran yetkiyi `GET /api/permissions` ile alır; asıl kontrol sunucudadır.
+**Rapor görme** (`canViewReports`) moddan bağımsızdır: Raporlar sayfasını (`GET /api/admin/report`) yalnızca yöneticiler ve tabloda "Rapor" işaretlenenler görür; saat maliyetlerini yalnızca yöneticiler değiştirir.
+
+Yetkiler okunamazsa (Cosmos erişilemezse) soru ve onay istekleri engellenmez, hata loglanır; rapor görme yalnızca yöneticilere kalır. Ekran yetkiyi `GET /api/permissions` ile alır; asıl kontrol sunucudadır.
 
 ---
 

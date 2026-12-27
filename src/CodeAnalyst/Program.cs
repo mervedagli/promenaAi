@@ -770,13 +770,25 @@ app.MapGet("/users", (IWebHostEnvironment env, HttpContext http) => DocumentEndp
 app.MapGet("/reports", (IWebHostEnvironment env, HttpContext http) => DocumentEndpoints.Page(env, http, "reports.html"));
 
 // Yönetim raporu (yalnızca yöneticiler): from/to "yyyy-MM" (ikisi dahil; boşsa bu ay).
-app.MapGet("/api/admin/report", (string? from, string? to, ReportService reports, QuotaService quota, HttpContext http, ILogger<Program> logger) =>
-    AdminCall(quota, http, logger, async () =>
+// Görme: yöneticiler ve "Rapor" yetkisi verilenler. Saat maliyetlerini yalnızca yöneticiler değiştirir.
+app.MapGet("/api/admin/report", async (string? from, string? to, ReportService reports, QuotaService quota, HttpContext http, ILogger<Program> logger) =>
+{
+    if (!(await PermissionsOf(quota, http, logger)).CanViewReports)
+        return Results.Json(new { error = "Raporları görme yetkiniz yok. Yetki için yöneticinize başvurun." }, statusCode: StatusCodes.Status403Forbidden);
+    if (!catalogOptionsForQuota.IsConfigured)
+        return Results.Json(new { error = "Raporlar için Cosmos (Catalog:Endpoint) yapılandırılmalı." }, statusCode: 503);
+    try
     {
         var rates = await reports.GetRatesAsync(http.RequestAborted);
         var report = await reports.BuildAsync(from ?? ReportService.CurrentMonth(), to ?? ReportService.CurrentMonth(), http.RequestAborted);
-        return Results.Json(new { rates, report, currentMonth = ReportService.CurrentMonth() });
-    }));
+        return Results.Json(new { rates, report, currentMonth = ReportService.CurrentMonth(), canEditRates = quota.IsAdmin(http, authSettings) });
+    }
+    catch (Exception ex) when (ex is CosmosException or InvalidOperationException or Azure.Identity.AuthenticationFailedException)
+    {
+        logger.LogError(ex, "Rapor hazırlanamadı");
+        return Results.Json(new { error = "Rapor hazırlanamadı. Ayrıntılar sunucu loglarında." }, statusCode: 502);
+    }
+});
 
 // Kazancın dolar karşılığı için saat maliyetleri (yazılımcı / analist, dolar).
 app.MapPut("/api/admin/report/rates", (ReportRatesRequest req, ReportService reports, QuotaService quota, HttpContext http, ILogger<Program> logger) =>
@@ -796,12 +808,14 @@ app.MapGet("/api/admin/access", (QuotaService quota, HttpContext http) =>
 // Giriş yapan kullanıcının soru sorma / onay yetkisi. Kayıtlara erişilemezse engellenmez (hata loglanır), kota gibi.
 async Task<UserPermissions> PermissionsOf(QuotaService quota, HttpContext http, ILogger logger)
 {
-    if (!catalogOptionsForQuota.IsConfigured) return new UserPermissions(true, true, false, quota.IsAdmin(http, authSettings));
+    if (!catalogOptionsForQuota.IsConfigured)
+        return new UserPermissions(true, true, false, quota.IsAdmin(http, authSettings), quota.IsAdmin(http, authSettings));
     try { return await quota.GetPermissionsAsync(http, authSettings, http.RequestAborted); }
     catch (Exception ex) when (ex is CosmosException or InvalidOperationException or Azure.Identity.AuthenticationFailedException)
     {
+        // Soru ve onay engellenmez; rapor görme yalnızca yöneticiye kalır.
         logger.LogError(ex, "Yetkiler okunamadı; istek engellenmedi");
-        return new UserPermissions(true, true, false, quota.IsAdmin(http, authSettings));
+        return new UserPermissions(true, true, false, quota.IsAdmin(http, authSettings), quota.IsAdmin(http, authSettings));
     }
 }
 
@@ -863,6 +877,7 @@ app.MapGet("/api/admin/users", (QuotaService quota, QuotaOptions quotaOptions, P
                 costTokens = u.User.Months.GetValueOrDefault(QuotaService.CurrentMonth())?.CostTokens ?? 0,
                 canAsk = u.User.CanAsk == true,
                 canApprove = u.User.CanApprove == true,
+                canViewReports = u.User.CanViewReports == true,
                 permissionsChangedBy = u.User.PermissionsChangedBy,
                 permissionsChangedAt = u.User.PermissionsChangedAt,
                 limitChangedBy = u.User.LimitChangedBy,
@@ -906,8 +921,9 @@ app.MapPut("/api/admin/users/permissions", (AdminUserPermissionsRequest req, Quo
         var emails = (req.Emails ?? []).Select(e => e.Trim()).Where(e => e.Length > 0).ToList();
         if (emails.Count == 0) return Results.BadRequest(new { error = "En az bir kullanıcı seçin." });
         if (emails.Count > 1000) return Results.BadRequest(new { error = "Tek seferde en fazla 1.000 kullanıcı güncellenebilir." });
-        if (req.CanAsk == null && req.CanApprove == null) return Results.BadRequest(new { error = "Değiştirilecek yetki seçilmedi." });
-        var updated = await quota.SetUserPermissionsAsync(emails, req.CanAsk, req.CanApprove, AdminName(http), http.RequestAborted);
+        if (req.CanAsk == null && req.CanApprove == null && req.CanViewReports == null)
+            return Results.BadRequest(new { error = "Değiştirilecek yetki seçilmedi." });
+        var updated = await quota.SetUserPermissionsAsync(emails, req.CanAsk, req.CanApprove, req.CanViewReports, AdminName(http), http.RequestAborted);
         return Results.Json(new { updated });
     }));
 
@@ -942,7 +958,7 @@ record AdminDefaultLimitRequest(long MonthlyTokens);
 /// <summary>Kullanıcılar sayfası: seçili kullanıcılara kişiye özel hak (null: kişiye özel hakkı kaldır, varsayılana dön).</summary>
 record AdminUserLimitRequest(List<string>? Emails, long? MonthlyTokens);
 record AdminPermissionModeRequest(bool Restricted);
-record AdminUserPermissionsRequest(List<string>? Emails, bool? CanAsk, bool? CanApprove);
+record AdminUserPermissionsRequest(List<string>? Emails, bool? CanAsk, bool? CanApprove, bool? CanViewReports);
 
 /// <summary>Yetkisiz soru sorma / onay isteklerine dönen mesajlar.</summary>
 static class PermissionMessages

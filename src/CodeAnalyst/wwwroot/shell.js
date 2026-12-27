@@ -80,6 +80,8 @@
     if (p) window.promenaPerms = p;
     document.documentElement.classList.toggle("no-approve", window.promenaPerms.canApprove === false);
     document.documentElement.classList.toggle("no-ask", window.promenaPerms.canAsk === false);
+    // Raporlar: yöneticiler ve rapor yetkisi verilenler.
+    if (window.promenaPerms.canViewReports && $("reportNavLink")) $("reportNavLink").hidden = false;
     document.dispatchEvent(new CustomEvent("promena-perms", { detail: window.promenaPerms }));
     return window.promenaPerms;
   }).catch(() => window.promenaPerms);

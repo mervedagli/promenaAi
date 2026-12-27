@@ -292,6 +292,9 @@
     catch { notice("Sunucuya ulaşılamadı.", true); return; }
     if (!res.ok) { $("content").hidden = true; notice(esc(body.error || "Rapor yüklenemedi."), true); return; }
     currentMonth = body.currentMonth;
+    // Saat maliyetlerini yalnızca yöneticiler değiştirir; diğerleri değerleri görür.
+    for (const i of [$("rateDev"), $("rateAna")]) i.readOnly = !body.canEditRates;
+    $("rateSave").hidden = !body.canEditRates;
     rates = body.rates;
     data = body.report;
     // "Tümü": veri olmayan baştaki aylar gösterilmez.
@@ -303,7 +306,8 @@
     $("rateAna").value = rates.analystHourlyUsd ? nf(rates.analystHourlyUsd, 2) : "";
     $("rateMeta").textContent = rates.changedBy ? `Son değişiklik: ${rates.changedBy}, ${new Date(rates.changedAt).toLocaleString("tr-TR", { dateStyle: "medium", timeStyle: "short" })}.` : "";
     notice(rates.developerHourlyUsd || rates.analystHourlyUsd ? ""
-      : 'Kazancın dolar karşılığı için sayfanın altındaki <a href="#ratesCard">saat maliyetlerini</a> girin; o zamana kadar yalnızca süre gösterilir.');
+      : body.canEditRates ? 'Kazancın dolar karşılığı için sayfanın altındaki <a href="#ratesCard">saat maliyetlerini</a> girin; o zamana kadar yalnızca süre gösterilir.'
+        : "Saat maliyetleri henüz girilmediği için yalnızca süre gösteriliyor; dolar karşılığı için yöneticinize başvurun.");
     $("content").hidden = false;
     render();
   }

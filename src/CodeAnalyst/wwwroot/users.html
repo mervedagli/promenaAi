@@ -104,6 +104,7 @@
     .perm { display: flex; gap: 12px; white-space: nowrap; }
     .perm label { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; cursor: pointer; }
     .perm.off { opacity: .55; }
+    .perm + .perm { margin-top: 4px; }
     .tag.adm { color: var(--ok); border-color: var(--ok); }
     @media (max-width: 640px) { .tok-input { width: 100%; } }
   </style>
@@ -187,7 +188,7 @@
 
     <section class="card" aria-labelledby="permTitle">
       <h3 id="permTitle">Soru sorma ve onay yetkisi</h3>
-      <p class="lead">Modele soru sormak token harcar; onaylanan cevaplar herkesin gördüğü kayıtlı sorulara eklenir. Yetkisi olmayanlar kayıtlı soruları görüntüleyebilir ve "Sor" ile kayıtlı sorularda arama yapabilir.</p>
+      <p class="lead">Modele soru sormak token harcar; onaylanan cevaplar herkesin gördüğü kayıtlı sorulara eklenir. Yetkisi olmayanlar kayıtlı soruları görüntüleyebilir ve "Sor" ile kayıtlı sorularda arama yapabilir. Raporlar sayfası bu moddan bağımsızdır: yalnızca yöneticiler ve tabloda "Rapor" işaretli kişiler görür.</p>
       <div class="modes" role="radiogroup" aria-labelledby="permTitle">
         <label><input type="radio" name="permMode" value="open"><span><strong>Herkes</strong>
           <small>Giriş yapan herkes soru sorabilir ve cevap onaylayabilir.</small></span></label>
@@ -399,7 +400,9 @@
     const meta = u.permissionsChangedBy ? ` title="Son değişiklik: ${esc(u.permissionsChangedBy)}, ${esc(fmtDate(u.permissionsChangedAt))}"` : "";
     return `<div class="perm${restricted ? "" : " off"}"${restricted ? meta : ' title="Şu an herkes yetkili; yalnızca &quot;Yalnızca yetki verilen kişiler&quot; modunda uygulanır"'}>` +
       `<label><input type="checkbox" data-perm="canAsk"${u.canAsk ? " checked" : ""}>Soru</label>` +
-      `<label><input type="checkbox" data-perm="canApprove"${u.canApprove ? " checked" : ""}>Onay</label></div>`;
+      `<label><input type="checkbox" data-perm="canApprove"${u.canApprove ? " checked" : ""}>Onay</label></div>` +
+      `<div class="perm" title="Raporlar sayfasını görebilir (moddan bağımsız)"><label><input type="checkbox" data-perm="canViewReports"` +
+      `${u.canViewReports ? " checked" : ""}>Rapor</label></div>`;
   }
   async function savePermissions(emails, change, btn) {
     if (btn) btn.disabled = true;

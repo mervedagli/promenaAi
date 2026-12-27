@@ -65,6 +65,8 @@ public sealed class UserRecord
     /// </summary>
     [JsonPropertyName("canAsk")] public bool? CanAsk { get; set; }
     [JsonPropertyName("canApprove")] public bool? CanApprove { get; set; }
+    /// <summary>Raporlar sayfasını görme yetkisi (moddan bağımsız; yöneticiler her zaman görür).</summary>
+    [JsonPropertyName("canViewReports")] public bool? CanViewReports { get; set; }
     [JsonPropertyName("permissionsChangedBy")] public string? PermissionsChangedBy { get; set; }
     [JsonPropertyName("permissionsChangedAt")] public DateTimeOffset? PermissionsChangedAt { get; set; }
 
@@ -114,7 +116,7 @@ public sealed class PermissionSettingsRecord
 }
 
 /// <summary>Bir kullanıcının etkin yetkileri.</summary>
-public sealed record UserPermissions(bool CanAsk, bool CanApprove, bool Restricted, bool IsAdmin);
+public sealed record UserPermissions(bool CanAsk, bool CanApprove, bool Restricted, bool IsAdmin, bool CanViewReports);
 
 /// <summary>Ekrana ve uç noktalara dönen kota durumu. LimitSource: "user" (kişiye özel), "config" (ayar dosyası) veya "default".</summary>
 public sealed record QuotaStatus(bool Enabled, string Month, long Limit, long Used, int Questions, DateTimeOffset ResetsAt,
@@ -238,24 +240,28 @@ public sealed class QuotaService(QuotaOptions options, CatalogOptions cosmos, IL
     }
 
     /// <summary>
-    /// Giriş yapan kullanıcının etkin yetkileri. Giriş kapalıysa, kullanıcı yöneticiyse veya mod "herkes" ise tümü açıktır.
+    /// Giriş yapan kullanıcının etkin yetkileri. Giriş kapalıysa veya kullanıcı yöneticiyse tümü açıktır. Soru ve onay
+    /// mod "herkes" ise herkese açıktır; rapor görme moddan bağımsız olarak yalnızca yetki verilenlere açıktır.
     /// </summary>
     public async Task<UserPermissions> GetPermissionsAsync(HttpContext http, AuthSettings auth, CancellationToken ct)
     {
         var admin = IsAdmin(http, auth);
-        if (!auth.Enabled || admin) return new UserPermissions(true, true, auth.Enabled && (await GetPermissionSettingsAsync(ct)).Restricted, admin);
         var settings = await GetPermissionSettingsAsync(ct);
-        if (!settings.Restricted) return new UserPermissions(true, true, false, false);
+        if (!auth.Enabled || admin) return new UserPermissions(true, true, auth.Enabled && settings.Restricted, admin, true);
         var email = http.User.Identity?.IsAuthenticated == true ? AuthSetup.Email(http.User) : null;
         var user = email == null ? null : await ReadAsync(await GetUsersAsync(ct), Key(email), ct);
-        return new UserPermissions(user?.CanAsk == true, user?.CanApprove == true, true, false);
+        var reports = user?.CanViewReports == true;
+        return settings.Restricted
+            ? new UserPermissions(user?.CanAsk == true, user?.CanApprove == true, true, false, reports)
+            : new UserPermissions(true, true, false, false, reports);
     }
 
     /// <summary>
     /// Kayıtlı kullanıcıların yetkilerini değiştirir (null olan yetki olduğu gibi kalır). Kaydı olmayan (hiç giriş
     /// yapmamış) e-posta atlanır. Dönüş: güncellenen kullanıcı sayısı.
     /// </summary>
-    public async Task<int> SetUserPermissionsAsync(IEnumerable<string> emails, bool? canAsk, bool? canApprove, string changedBy, CancellationToken ct)
+    public async Task<int> SetUserPermissionsAsync(IEnumerable<string> emails, bool? canAsk, bool? canApprove, bool? canViewReports,
+        string changedBy, CancellationToken ct)
     {
         var users = await GetUsersAsync(ct);
         var updated = 0;
@@ -268,13 +274,15 @@ public sealed class QuotaService(QuotaOptions options, CatalogOptions cosmos, IL
                 if (user == null) break;
                 if (canAsk is { } a) user.CanAsk = a;
                 if (canApprove is { } b) user.CanApprove = b;
+                if (canViewReports is { } r) user.CanViewReports = r;
                 user.PermissionsChangedBy = changedBy;
                 user.PermissionsChangedAt = DateTimeOffset.UtcNow;
                 try
                 {
                     await users.ReplaceItemAsync(user, id, new PartitionKey(id), new ItemRequestOptions { IfMatchEtag = user.ETag }, ct);
                     updated++;
-                    logger.LogInformation("Yetki değişti: {Email} soru {Ask}, onay {Approve} ({By})", email, user.CanAsk, user.CanApprove, changedBy);
+                    logger.LogInformation("Yetki değişti: {Email} soru {Ask}, onay {Approve}, rapor {Reports} ({By})",
+                        email, user.CanAsk, user.CanApprove, user.CanViewReports, changedBy);
                     break;
                 }
                 catch (CosmosException ex) when (attempt < 5 && ex.StatusCode is HttpStatusCode.PreconditionFailed) { }
