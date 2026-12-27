@@ -494,6 +494,19 @@ Program ayrıca `editRatio` (onaylarken metnin kelime bazında ne kadar değişt
 
 Kayıtlı sorular ayrıntısında beyan, tekrar kullanım, yeniden incelenme, güven oranı (en az 3 sinyal varsa) ve görüntülenme sayısı görünür.
 
+**Raporlar sayfası** (`/reports`, yalnızca `Quota:Admins` listesindekiler): seçilen dönem (bu ay, geçen ay, son 3 ay, bu yıl, tümü, özel) için `GET /api/admin/report?from=yyyy-MM&to=yyyy-MM`.
+
+| Gösterge | Kaynak |
+|---|---|
+| Kazanılan süre (yazılımcı / analist) | Onaylarda beyan edilen süre (güncel ve önceki sürümler, kendi beyanlarıyla) + her tekrar kullanımda gösterim anındaki beyan. "İkisi" hem yazılımcıya hem analiste yazılır |
+| Dolar karşılığı | Kazanılan saat × saat maliyeti. Saat maliyetleri sayfadan girilir (`catalog-usage` kapsayıcısında `__settings__` bölümü, `report-rates`) |
+| Model maliyeti | Kota kayıtları: modele sorulan tüm sorular (onaylanmayanlar dahil). Maliyet kaydından önceki kullanım ortalama fiyatla tahmin edilir ve ayrıca belirtilir |
+| Yatırım getirisi | Dolar karşılığı ÷ model maliyeti |
+| Doğruluk | Beyan ortalaması; yanında onaylarken metnin ortalama değişme oranı |
+| Kırılımlar | İhale tipi, konu, amaç, kişi; en çok tekrar kullanılan 10 cevap; güveni %70'in altındaki cevaplar (en az 3 sinyal) |
+
+Excel'e aktarma noktalı virgüllü CSV (Türkçe Excel'de doğrudan açılır); Yazdır / PDF menüyü ve düğmeleri gizleyip tabloları açık basar.
+
 ---
 
 ## 13. Adım 10 – Onayla ve Kaydet: döngünün kapanması

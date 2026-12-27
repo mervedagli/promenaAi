@@ -133,6 +133,7 @@ var catalogOptionsForQuota = builder.Configuration.GetSection("Catalog").Get<Cat
 builder.Services.AddSingleton(catalogOptionsForQuota);
 builder.Services.AddSingleton<CatalogService>();
 builder.Services.AddSingleton<CatalogReuseService>();
+builder.Services.AddSingleton<ReportService>();
 // Kullanıcı başına aylık token hakkı (giriş yapan kullanıcılar "users" kapsayıcısına kaydedilir).
 builder.Services.AddSingleton(builder.Configuration.GetSection("Quota").Get<QuotaOptions>() ?? new QuotaOptions());
 builder.Services.AddSingleton<QuotaService>();
@@ -756,6 +757,28 @@ app.MapGet("/api/quota", async (QuotaService quota, HttpContext http, ILogger<Pr
 // ---- Kullanıcılar ve token hakları (yönetici) ----
 // Sayfa herkese açılır ama veriler yalnızca yöneticiye (Quota:Admins; giriş kapalıysa herkes) döner.
 app.MapGet("/users", (IWebHostEnvironment env, HttpContext http) => DocumentEndpoints.Page(env, http, "users.html"));
+app.MapGet("/reports", (IWebHostEnvironment env, HttpContext http) => DocumentEndpoints.Page(env, http, "reports.html"));
+
+// Yönetim raporu (yalnızca yöneticiler): from/to "yyyy-MM" (ikisi dahil; boşsa bu ay).
+app.MapGet("/api/admin/report", (string? from, string? to, ReportService reports, QuotaService quota, HttpContext http, ILogger<Program> logger) =>
+    AdminCall(quota, http, logger, async () =>
+    {
+        var rates = await reports.GetRatesAsync(http.RequestAborted);
+        var report = await reports.BuildAsync(from ?? ReportService.CurrentMonth(), to ?? ReportService.CurrentMonth(), http.RequestAborted);
+        return Results.Json(new { rates, report, currentMonth = ReportService.CurrentMonth() });
+    }));
+
+// Kazancın dolar karşılığı için saat maliyetleri (yazılımcı / analist, dolar).
+app.MapPut("/api/admin/report/rates", (ReportRatesRequest req, ReportService reports, QuotaService quota, HttpContext http, ILogger<Program> logger) =>
+    AdminCall(quota, http, logger, async () =>
+    {
+        if (req.DeveloperHourlyUsd is < 0 or > 1000 || req.AnalystHourlyUsd is < 0 or > 1000)
+            return Results.BadRequest(new { error = "Saat maliyeti 0 ile 1.000 dolar arasında olmalı." });
+        var saved = await reports.SetRatesAsync(Math.Round(req.DeveloperHourlyUsd, 2), Math.Round(req.AnalystHourlyUsd, 2), AdminName(http), http.RequestAborted);
+        logger.LogInformation("Rapor saat maliyetleri değişti: yazılımcı {Dev} $, analist {Analyst} $ ({By})",
+            saved.DeveloperHourlyUsd, saved.AnalystHourlyUsd, saved.ChangedBy);
+        return Results.Json(saved);
+    }));
 
 app.MapGet("/api/admin/access", (QuotaService quota, HttpContext http) =>
     Results.Json(new { isAdmin = quota.IsAdmin(http, authSettings) }));
@@ -857,6 +880,7 @@ public sealed record SaveCatalogRequest(string Question, string Answer, string? 
 public sealed record AnswerBenefitRequest(int SavedMinutes, string? SavedFor, int Accuracy, string? Purpose, string? VerifiedBy = null,
     string? WorkItem = null);
 public sealed record ReuseRequest(string ScopeId, string Id, string Kind);
+public sealed record ReportRatesRequest(double DeveloperHourlyUsd, double AnalystHourlyUsd);
 public sealed record ReuseRejectRequest(string Status);
 /// <summary>Ekranın token dökümünden gelen sayılar (maliyet sunucuda bunlardan hesaplanır).</summary>
 public sealed record AnswerUsageRequest(long InputTokens, long CachedTokens, long OutputTokens, int Requests, double Seconds);

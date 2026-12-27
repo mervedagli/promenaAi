@@ -170,6 +170,17 @@ public sealed class CatalogReuseService(CatalogOptions options, ILogger<CatalogR
         return list;
     }
 
+    /// <summary>Ayar kaydı (ör. rapor saat maliyetleri): aynı kapsayıcıda "__settings__" bölümünde. Yoksa null.</summary>
+    public async Task<T?> GetSettingAsync<T>(string id, CancellationToken ct) where T : class
+    {
+        var container = await GetContainerAsync(ct);
+        try { return (await container.ReadItemAsync<T>(id, new PartitionKey(ReportRates.Partition), cancellationToken: ct)).Resource; }
+        catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.NotFound) { return null; }
+    }
+
+    public async Task SaveSettingAsync(ReportRates rates, CancellationToken ct) =>
+        await (await GetContainerAsync(ct)).UpsertItemAsync(rates, new PartitionKey(ReportRates.Partition), cancellationToken: ct);
+
     // Kaydı onaylayan kendi cevabını açarsa sayılmaz: e-posta (yeni kayıtlarda) veya görünen ad ile karşılaştırılır.
     private static bool IsApprover(CatalogEntry entry, string user, string? userName) =>
         (!string.IsNullOrEmpty(entry.ApprovedByEmail) && string.Equals(entry.ApprovedByEmail, user, StringComparison.OrdinalIgnoreCase)) ||
