@@ -73,6 +73,16 @@
     row.title = `Bu ay: ${q.used.toLocaleString("tr-TR")} / ${q.limit.toLocaleString("tr-TR")} token, ${q.questions} soru. ` +
       "Katalogdaki onaylı cevaplar hak harcamaz.";
   };
+  // Soru sorma ve onay yetkisi: ekran düğmeleri buna göre açılır / kapanır (asıl kontrol sunucuda).
+  // Okunamazsa açık kabul edilir; yetkisiz istek sunucudan 403 alır.
+  window.promenaPerms = { canAsk: true, canApprove: true, restricted: false, isAdmin: false };
+  window.promenaPermsReady = fetch("/api/permissions").then((r) => (r.ok ? r.json() : null)).then((p) => {
+    if (p) window.promenaPerms = p;
+    document.documentElement.classList.toggle("no-approve", window.promenaPerms.canApprove === false);
+    document.documentElement.classList.toggle("no-ask", window.promenaPerms.canAsk === false);
+    document.dispatchEvent(new CustomEvent("promena-perms", { detail: window.promenaPerms }));
+    return window.promenaPerms;
+  }).catch(() => window.promenaPerms);
   // Yöneticiye "Kullanıcılar" (token hakları) ve "Raporlar" bağlantıları görünür.
   fetch("/api/admin/access").then((r) => (r.ok ? r.json() : null)).then((a) => {
     if (a?.isAdmin && $("adminNavLink")) $("adminNavLink").hidden = false;

@@ -59,6 +59,15 @@ public sealed class UserRecord
     [JsonPropertyName("limitChangedBy")] public string? LimitChangedBy { get; set; }
     [JsonPropertyName("limitChangedAt")] public DateTimeOffset? LimitChangedAt { get; set; }
 
+    /// <summary>
+    /// Soru sorma (modeli çalıştırma) ve cevap onaylama / silme yetkisi. Yalnızca "yetki verilenler" modu açıkken
+    /// uygulanır (bkz. <see cref="PermissionSettingsRecord"/>); yöneticiler her zaman yetkilidir.
+    /// </summary>
+    [JsonPropertyName("canAsk")] public bool? CanAsk { get; set; }
+    [JsonPropertyName("canApprove")] public bool? CanApprove { get; set; }
+    [JsonPropertyName("permissionsChangedBy")] public string? PermissionsChangedBy { get; set; }
+    [JsonPropertyName("permissionsChangedAt")] public DateTimeOffset? PermissionsChangedAt { get; set; }
+
     /// <summary>Ay ("2026-12") → o ayın kullanımı.</summary>
     [JsonPropertyName("months")] public Dictionary<string, MonthUsage> Months { get; set; } = [];
 
@@ -90,6 +99,22 @@ public sealed class QuotaSettingsRecord
     [JsonPropertyName("changedBy")] public string? ChangedBy { get; set; }
     [JsonPropertyName("changedAt")] public DateTimeOffset? ChangedAt { get; set; }
 }
+
+/// <summary>
+/// Soru sorma ve onay yetkisi modu ("users" kapsayıcısında tek kayıt). Restricted false ise giriş yapan herkes soru
+/// sorabilir ve onaylayabilir; true ise yalnızca yöneticiler ve Kullanıcılar sayfasında yetki verilenler.
+/// </summary>
+public sealed class PermissionSettingsRecord
+{
+    public const string DocId = "__yetkiler__";
+    [JsonPropertyName("id")] public string Id { get; set; } = DocId;
+    [JsonPropertyName("restricted")] public bool Restricted { get; set; }
+    [JsonPropertyName("changedBy")] public string? ChangedBy { get; set; }
+    [JsonPropertyName("changedAt")] public DateTimeOffset? ChangedAt { get; set; }
+}
+
+/// <summary>Bir kullanıcının etkin yetkileri.</summary>
+public sealed record UserPermissions(bool CanAsk, bool CanApprove, bool Restricted, bool IsAdmin);
 
 /// <summary>Ekrana ve uç noktalara dönen kota durumu. LimitSource: "user" (kişiye özel), "config" (ayar dosyası) veya "default".</summary>
 public sealed record QuotaStatus(bool Enabled, string Month, long Limit, long Used, int Questions, DateTimeOffset ResetsAt,
@@ -177,6 +202,85 @@ public sealed class QuotaService(QuotaOptions options, CatalogOptions cosmos, IL
         if (!auth.Enabled) return true;
         var email = http.User.Identity?.IsAuthenticated == true ? AuthSetup.Email(http.User) : null;
         return email != null && options.Admins.Any(a => string.Equals(a.Trim(), email, StringComparison.OrdinalIgnoreCase));
+    }
+
+    // ---- Soru sorma ve onay yetkisi ----
+
+    private PermissionSettingsRecord? _permCache;
+    private DateTimeOffset _permCachedAt;
+
+    /// <summary>Yetki modu (bir dakika bellekte tutulur). Kayıt yoksa herkes yetkilidir.</summary>
+    public async Task<PermissionSettingsRecord> GetPermissionSettingsAsync(CancellationToken ct)
+    {
+        if (_permCache != null && DateTimeOffset.UtcNow - _permCachedAt < TimeSpan.FromMinutes(1)) return _permCache;
+        var users = await GetUsersAsync(ct);
+        PermissionSettingsRecord? record = null;
+        try
+        {
+            record = (await users.ReadItemAsync<PermissionSettingsRecord>(PermissionSettingsRecord.DocId,
+                new PartitionKey(PermissionSettingsRecord.DocId), cancellationToken: ct)).Resource;
+        }
+        catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.NotFound) { }
+        _permCache = record ?? new PermissionSettingsRecord();
+        _permCachedAt = DateTimeOffset.UtcNow;
+        return _permCache;
+    }
+
+    public async Task<PermissionSettingsRecord> SetRestrictedAsync(bool restricted, string changedBy, CancellationToken ct)
+    {
+        var users = await GetUsersAsync(ct);
+        var record = new PermissionSettingsRecord { Restricted = restricted, ChangedBy = changedBy, ChangedAt = DateTimeOffset.UtcNow };
+        await users.UpsertItemAsync(record, new PartitionKey(record.Id), cancellationToken: ct);
+        _permCache = record;
+        _permCachedAt = DateTimeOffset.UtcNow;
+        logger.LogInformation("Soru sorma / onay yetkisi modu: {Mode} ({By})", restricted ? "yalnızca yetkililer" : "herkes", changedBy);
+        return record;
+    }
+
+    /// <summary>
+    /// Giriş yapan kullanıcının etkin yetkileri. Giriş kapalıysa, kullanıcı yöneticiyse veya mod "herkes" ise tümü açıktır.
+    /// </summary>
+    public async Task<UserPermissions> GetPermissionsAsync(HttpContext http, AuthSettings auth, CancellationToken ct)
+    {
+        var admin = IsAdmin(http, auth);
+        if (!auth.Enabled || admin) return new UserPermissions(true, true, auth.Enabled && (await GetPermissionSettingsAsync(ct)).Restricted, admin);
+        var settings = await GetPermissionSettingsAsync(ct);
+        if (!settings.Restricted) return new UserPermissions(true, true, false, false);
+        var email = http.User.Identity?.IsAuthenticated == true ? AuthSetup.Email(http.User) : null;
+        var user = email == null ? null : await ReadAsync(await GetUsersAsync(ct), Key(email), ct);
+        return new UserPermissions(user?.CanAsk == true, user?.CanApprove == true, true, false);
+    }
+
+    /// <summary>
+    /// Kayıtlı kullanıcıların yetkilerini değiştirir (null olan yetki olduğu gibi kalır). Kaydı olmayan (hiç giriş
+    /// yapmamış) e-posta atlanır. Dönüş: güncellenen kullanıcı sayısı.
+    /// </summary>
+    public async Task<int> SetUserPermissionsAsync(IEnumerable<string> emails, bool? canAsk, bool? canApprove, string changedBy, CancellationToken ct)
+    {
+        var users = await GetUsersAsync(ct);
+        var updated = 0;
+        foreach (var email in emails.Select(e => e.Trim()).Where(e => e.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var id = Key(email);
+            for (var attempt = 0; ; attempt++)
+            {
+                var user = await ReadAsync(users, id, ct);
+                if (user == null) break;
+                if (canAsk is { } a) user.CanAsk = a;
+                if (canApprove is { } b) user.CanApprove = b;
+                user.PermissionsChangedBy = changedBy;
+                user.PermissionsChangedAt = DateTimeOffset.UtcNow;
+                try
+                {
+                    await users.ReplaceItemAsync(user, id, new PartitionKey(id), new ItemRequestOptions { IfMatchEtag = user.ETag }, ct);
+                    updated++;
+                    logger.LogInformation("Yetki değişti: {Email} soru {Ask}, onay {Approve} ({By})", email, user.CanAsk, user.CanApprove, changedBy);
+                    break;
+                }
+                catch (CosmosException ex) when (attempt < 5 && ex.StatusCode is HttpStatusCode.PreconditionFailed) { }
+            }
+        }
+        return updated;
     }
 
     private long? _defaultCache;
@@ -282,7 +386,8 @@ public sealed class QuotaService(QuotaOptions options, CatalogOptions cosmos, IL
         var users = await GetUsersAsync(ct);
         var defaultLimit = await GetDefaultLimitAsync(ct);
         var list = new List<(UserRecord, QuotaStatus)>();
-        var query = new QueryDefinition("SELECT * FROM c WHERE c.id != @settings").WithParameter("@settings", QuotaSettingsRecord.DocId);
+        var query = new QueryDefinition("SELECT * FROM c WHERE c.id != @settings AND c.id != @perms")
+            .WithParameter("@settings", QuotaSettingsRecord.DocId).WithParameter("@perms", PermissionSettingsRecord.DocId);
         using var it = users.GetItemQueryIterator<UserRecord>(query);
         while (it.HasMoreResults)
             foreach (var u in await it.ReadNextAsync(ct)) list.Add((u, StatusOf(u, u.Email, defaultLimit)));

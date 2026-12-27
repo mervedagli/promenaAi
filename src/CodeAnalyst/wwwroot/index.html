@@ -2009,6 +2009,10 @@
   // Yapay zekânın cevabının altında: onaylayıp kataloğa kaydetme formu.
   function showApproveForm() {
     if (!catalogEnabled || !lastAsk) { approveEl.innerHTML = ""; return; }
+    if (window.promenaPerms?.canApprove === false) {
+      approveEl.innerHTML = '<div class="hint">Cevap onaylama yetkiniz yok; bu cevap kayıtlı sorulara eklenemez. Yetki için yöneticinize başvurun.</div>';
+      return;
+    }
     approveEl.innerHTML = `
       <div class="hint" style="margin-bottom:10px">Cevabı kontrol ettiyseniz kayıtlı sorulara ekleyin. Aynı veya benzer soru tekrar sorulduğunda model çağrılmadan bu cevap gösterilir; dayandığı kod değişirse "kod değişti" olarak işaretlenir.${lastAsk.verified === false ? ' Bu cevap "Hızlı mod" olarak işaretlenir.' : ""}</div>
       ${currentUser ? "" : '<div class="approve-fields"><input id="approvedBy" placeholder="Adınız (zorunlu)" maxlength="100"></div>'}
@@ -2192,6 +2196,9 @@
   // Aylık token hakkı bittiyse "Sor" ve modeli çalıştıran diğer düğmeler (Yeniden incele, Bu değil / Hiçbiri değil
   // modele sor, Tekrar dene) kapanır ve formda açıklama görünür. Kayıtlı sorulardaki cevaplar açılmaya devam eder.
   const quotaOut = () => window.promenaQuotaExhausted?.() === true;
+  // Soru sorma yetkisi yoksa model çalıştıran düğmeler kapanır; "Sor" yalnızca kayıtlı sorularda arar.
+  const noAsk = () => window.promenaPerms?.canAsk === false;
+  const NO_ASK_TEXT = "Modele soru sorma yetkiniz yok. \"Sor\" ile kayıtlı sorularda arama yapabilir, onaylı cevapları görebilirsiniz; yetki için yöneticinize başvurun.";
   function updateAskState() {
     const out = quotaOut();
     // Süreç türü, tip (RFI'da kendiliğinden), en az bir konu, inceleme modu ve yanıt uzunluğu seçilmeden soru
@@ -2204,16 +2211,17 @@
     askBtn.disabled = busyNow || !!missing || out;
     askBtn.title = out ? "Bu ayki soru hakkınız doldu" : missing;
     for (const b of document.querySelectorAll("[data-model]")) {
-      b.disabled = out;
-      b.title = out ? "Bu ayki soru hakkınız doldu" : "";
+      b.disabled = out || noAsk();
+      b.title = out ? "Bu ayki soru hakkınız doldu" : noAsk() ? "Modele soru sorma yetkiniz yok" : "";
     }
     const note = document.getElementById("quotaNote");
     if (note) {
-      note.hidden = !out;
-      document.getElementById("quotaNoteText").textContent = out ? window.promenaQuotaMessage() : "";
+      note.hidden = !out && !noAsk();
+      document.getElementById("quotaNoteText").textContent = out ? window.promenaQuotaMessage() : noAsk() ? NO_ASK_TEXT : "";
     }
   }
   document.addEventListener("promena-quota", () => updateAskState());
+  document.addEventListener("promena-perms", () => { updateAskState(); if (lastAsk) showApproveForm(); });
   function setBusy(busy, text) {
     busyNow = busy;
     updateAskState();
@@ -2695,6 +2703,11 @@
     const mismatch = await checkSelection(question);
     if (mismatch) { showMismatch(mismatch); return; }
     if (force !== true && await tryCatalogFirst(question)) return;
+    if (noAsk()) {
+      // Yetkisiz kullanıcı: katalogda yoksa model çalıştırılmaz.
+      showNotice("Bu soru kayıtlı sorularda bulunamadı. " + NO_ASK_TEXT);
+      return;
+    }
     const mode = selectedMode();
     forgetRun();
     const run = newRun({ question, scopeId: scopeEl.value || null, topicIds: topicIds(),

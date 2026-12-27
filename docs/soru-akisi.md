@@ -507,6 +507,15 @@ Kayıtlı sorular ayrıntısında beyan, tekrar kullanım, yeniden incelenme, g�
 
 Excel'e aktarma noktalı virgüllü CSV (Türkçe Excel'de doğrudan açılır); Yazdır / PDF menüyü ve düğmeleri gizleyip tabloları açık basar.
 
+**Soru sorma ve onay yetkisi:** Kullanıcılar sayfasında iki mod vardır (`users` kapsayıcısında `__yetkiler__` kaydı): **Herkes** (varsayılan) veya **Yalnızca yetki verilen kişiler**. İkinci modda yalnızca `Quota:Admins` listesindekiler ve tabloda "Soru" / "Onay" işaretlenenler yetkilidir (kullanıcı kaydında `canAsk`, `canApprove`).
+
+| Yetki | Korunan uç noktalar | Yetkisiz kullanıcı ekranda |
+|---|---|---|
+| Soru (`canAsk`) | `POST /api/ask`, `POST /api/docs/ask` (403) | "Sor" yalnızca kayıtlı sorularda arar; bulunamazsa model çalışmaz. "Modele sor" / "Yeniden incele" kapalıdır |
+| Onay (`canApprove`) | `POST /api/catalog`, kayıt ve sürüm silme (403) | Onay formu yerine açıklama; Kayıtlı sorularda silme düğmeleri gizli |
+
+Yetkiler okunamazsa (Cosmos erişilemezse) istek engellenmez, hata loglanır. Ekran yetkiyi `GET /api/permissions` ile alır; asıl kontrol sunucudadır.
+
 ---
 
 ## 13. Adım 10 – Onayla ve Kaydet: döngünün kapanması

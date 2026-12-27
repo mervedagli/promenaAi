@@ -97,6 +97,14 @@
     dialog .df { display: flex; justify-content: flex-end; gap: 10px; padding: 12px 22px 20px; flex-wrap: wrap; align-items: center; }
     dialog .df .status { margin-right: auto; }
     #ownBox.dim { opacity: .55; }
+    .modes { display: grid; gap: 10px; }
+    .modes label { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; font-size: 14.5px; }
+    .modes input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--accent); }
+    .modes small { display: block; color: var(--muted); font-size: 13px; }
+    .perm { display: flex; gap: 12px; white-space: nowrap; }
+    .perm label { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; cursor: pointer; }
+    .perm.off { opacity: .55; }
+    .tag.adm { color: var(--ok); border-color: var(--ok); }
     @media (max-width: 640px) { .tok-input { width: 100%; } }
   </style>
 </head>
@@ -177,6 +185,19 @@
       <div id="defMeta" class="meta"></div>
     </section>
 
+    <section class="card" aria-labelledby="permTitle">
+      <h3 id="permTitle">Soru sorma ve onay yetkisi</h3>
+      <p class="lead">Modele soru sormak token harcar; onaylanan cevaplar herkesin gördüğü kayıtlı sorulara eklenir. Yetkisi olmayanlar kayıtlı soruları görüntüleyebilir ve "Sor" ile kayıtlı sorularda arama yapabilir.</p>
+      <div class="modes" role="radiogroup" aria-labelledby="permTitle">
+        <label><input type="radio" name="permMode" value="open"><span><strong>Herkes</strong>
+          <small>Giriş yapan herkes soru sorabilir ve cevap onaylayabilir.</small></span></label>
+        <label><input type="radio" name="permMode" value="restricted"><span><strong>Yalnızca yetki verilen kişiler</strong>
+          <small>Aşağıdaki tabloda "Soru" / "Onay" işaretli kişiler. Yöneticiler her zaman yetkilidir.</small></span></label>
+      </div>
+      <div class="row" style="margin-top:8px"><span id="permStatus" class="status" aria-live="polite"></span></div>
+      <div id="permMeta" class="meta"></div>
+    </section>
+
     <div class="stats" id="stats"></div>
 
     <section class="card" aria-labelledby="usersTitle">
@@ -190,13 +211,15 @@
         <span class="sp"></span>
         <button type="button" class="btn sm" id="bulkSet">Seçilenlerin hakkını değiştir</button>
         <button type="button" class="btn sm outline" id="bulkReset">Varsayılana döndür</button>
+        <button type="button" class="btn sm outline" id="bulkGrant">Soru + onay yetkisi ver</button>
+        <button type="button" class="btn sm outline" id="bulkRevoke">Yetkileri kaldır</button>
         <button type="button" class="btn sm outline" id="bulkClear">Seçimi kaldır</button>
       </div>
       <div class="table-wrap">
         <table>
           <thead><tr>
             <th class="ck"><input type="checkbox" id="selAll" aria-label="Listedeki tüm kullanıcıları seç"></th>
-            <th>Kullanıcı</th><th>Son giriş</th><th>Bu ay kullanım</th><th>Aylık hak</th><th></th>
+            <th>Kullanıcı</th><th>Son giriş</th><th>Bu ay kullanım</th><th>Aylık hak</th><th>Yetki</th><th></th>
           </tr></thead>
           <tbody id="rows"></tbody>
         </table>
@@ -315,6 +338,7 @@
     if (!res.ok) { $("content").hidden = true; notice(esc(body.error || "Kullanıcılar yüklenemedi."), true); return; }
     data = body;
     USD_PER_MILLION = costRate(data);
+    renderPermMode();
     $("content").hidden = false;
     notice(data.enforced ? "" : "Kota şu an <strong>kapalı</strong> (Quota:Enabled = false): haklar kaydedilir ama uygulanmaz.");
     def.set(data.defaultLimit);
@@ -341,7 +365,7 @@
     const q = $("search").value.trim().toLocaleLowerCase("tr-TR");
     const list = users.filter((u) => !q || (u.email + " " + (u.name || "")).toLocaleLowerCase("tr-TR").includes(q));
     $("rows").innerHTML = list.length === 0
-      ? `<tr><td colspan="6" class="empty">${users.length ? "Aramaya uyan kullanıcı yok." : "Henüz kayıtlı kullanıcı yok. Kullanıcılar giriş yaptıkça burada görünür."}</td></tr>`
+      ? `<tr><td colspan="7" class="empty">${users.length ? "Aramaya uyan kullanıcı yok." : "Henüz kayıtlı kullanıcı yok. Kullanıcılar giriş yaptıkça burada görünür."}</td></tr>`
       : list.map((u) => {
         const pct = u.limit > 0 ? Math.min(100, u.used * 100 / u.limit) : 100;
         const cls = u.used >= u.limit ? " out" : pct >= 90 ? " low" : "";
@@ -357,6 +381,7 @@
             `<small>${short(u.used)} / ${short(u.limit)} · ${nf(u.questions)} soru · ≈ ${usd(userCost(u))}</small></td>` +
           `<td><span class="lim">${short(u.limit)}</span> ${src}` +
             (u.limitChangedBy ? `<div class="meta">${esc(u.limitChangedBy)}, ${esc(fmtDate(u.limitChangedAt))}</div>` : "") + `</td>` +
+          `<td>${permCell(u)}</td>` +
           `<td><button type="button" class="btn sm outline" data-edit>Düzenle</button></td></tr>`;
       }).join("");
     const visible = list.map((u) => u.email);
@@ -366,7 +391,68 @@
     $("selCount").textContent = nf(selected.size);
   }
 
+  // ---- Soru sorma ve onay yetkisi ----
+  const isAdminEmail = (email) => (data.admins || []).includes(String(email).toLowerCase());
+  function permCell(u) {
+    const restricted = data.permissions?.restricted;
+    if (isAdminEmail(u.email)) return '<span class="tag adm" title="Yöneticiler her zaman soru sorabilir ve onaylayabilir">Yönetici · tam yetki</span>';
+    const meta = u.permissionsChangedBy ? ` title="Son değişiklik: ${esc(u.permissionsChangedBy)}, ${esc(fmtDate(u.permissionsChangedAt))}"` : "";
+    return `<div class="perm${restricted ? "" : " off"}"${restricted ? meta : ' title="Şu an herkes yetkili; yalnızca &quot;Yalnızca yetki verilen kişiler&quot; modunda uygulanır"'}>` +
+      `<label><input type="checkbox" data-perm="canAsk"${u.canAsk ? " checked" : ""}>Soru</label>` +
+      `<label><input type="checkbox" data-perm="canApprove"${u.canApprove ? " checked" : ""}>Onay</label></div>`;
+  }
+  async function savePermissions(emails, change, btn) {
+    if (btn) btn.disabled = true;
+    try {
+      const res = await fetch("/api/admin/users/permissions", { method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ emails, ...change }) });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error || res.status);
+      for (const u of data.users.filter((x) => emails.includes(x.email))) Object.assign(u, change);
+      if (emails.length > 1) notice(`${nf(body.updated)} kullanıcının yetkisi güncellendi.`);
+      render();
+      return true;
+    } catch (err) {
+      notice("Yetki kaydedilemedi: " + esc(err.message), true);
+      render();
+      return false;
+    } finally { if (btn) btn.disabled = false; }
+  }
+  function renderPermMode() {
+    const p = data.permissions || {};
+    for (const r of document.querySelectorAll('input[name="permMode"]')) r.checked = (r.value === "restricted") === !!p.restricted;
+    $("permMeta").textContent = p.changedBy ? `Son değişiklik: ${p.changedBy}, ${fmtDate(p.changedAt)}.` : "";
+  }
+  for (const r of document.querySelectorAll('input[name="permMode"]')) r.addEventListener("change", async () => {
+    const restricted = r.value === "restricted";
+    const allowed = data.users.filter((u) => !isAdminEmail(u.email) && u.canAsk).length;
+    if (restricted && !confirm(`Yalnızca yöneticiler ve "Soru" yetkisi verilen ${nf(allowed)} kişi soru sorabilecek. Diğer kullanıcılar yalnızca kayıtlı soruları görebilecek. Devam edilsin mi?`)) {
+      renderPermMode(); return;
+    }
+    const st = $("permStatus"); st.className = "status"; st.textContent = "Kaydediliyor…";
+    try {
+      const res = await fetch("/api/admin/permissions/mode", { method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ restricted }) });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error || res.status);
+      data.permissions = body;
+      st.className = "status ok"; st.textContent = "Kaydedildi.";
+      render();
+    } catch (err) { st.className = "status err"; st.textContent = "Kaydedilemedi: " + err.message; renderPermMode(); }
+  });
+  $("bulkGrant").addEventListener("click", () => savePermissions([...selected], { canAsk: true, canApprove: true }, $("bulkGrant")));
+  $("bulkRevoke").addEventListener("click", () => {
+    if (!confirm(`${nf(selected.size)} kullanıcının soru sorma ve onay yetkisi kaldırılacak. Devam edilsin mi?`)) return;
+    savePermissions([...selected], { canAsk: false, canApprove: false }, $("bulkRevoke"));
+  });
+
   $("rows").addEventListener("change", (e) => {
+    const perm = e.target.closest("input[data-perm]");
+    if (perm) {
+      const email = perm.closest("tr").dataset.email;
+      savePermissions([email], { [perm.dataset.perm]: perm.checked });
+      return;
+    }
     const box = e.target.closest("input[data-sel]");
     if (!box) return;
     const email = box.closest("tr").dataset.email;

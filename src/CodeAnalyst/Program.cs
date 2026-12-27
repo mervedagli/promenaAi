@@ -385,9 +385,10 @@ app.MapGet("/api/catalog/{scopeId}/{id}", async (string scopeId, string id, Cata
 // kimin neyi sildiği loga yazılır. Geri alınamaz.
 // - Soru: tüm sürümleriyle birlikte silinir.
 app.MapDelete("/api/catalog/{scopeId}/{id}", async (string scopeId, string id, CatalogService catalog, VectorSyncTrigger vectorSync, HttpContext http,
-    ILogger<Program> logger, CancellationToken ct) =>
+    QuotaService quota, ILogger<Program> logger, CancellationToken ct) =>
 {
     if (!catalog.IsConfigured) return Results.Json(new { error = "Katalog yapılandırılmadı." }, statusCode: 503);
+    if (!(await PermissionsOf(quota, http, logger)).CanApprove) return Results.Json(new { error = PermissionMessages.NoApprove }, statusCode: 403);
     try
     {
         var user = authSettings.Enabled ? AuthSetup.DisplayName(http.User) : "(giriş kapalı)";
@@ -406,9 +407,10 @@ app.MapDelete("/api/catalog/{scopeId}/{id}", async (string scopeId, string id, C
 
 // - Önceki bir sürüm: yalnızca o sürüm silinir; güncel sürüm ve diğerleri kalır.
 app.MapDelete("/api/catalog/{scopeId}/{id}/versions/{version:int}", async (string scopeId, string id, int version,
-    CatalogService catalog, HttpContext http, ILogger<Program> logger, CancellationToken ct) =>
+    CatalogService catalog, QuotaService quota, HttpContext http, ILogger<Program> logger, CancellationToken ct) =>
 {
     if (!catalog.IsConfigured) return Results.Json(new { error = "Katalog yapılandırılmadı." }, statusCode: 503);
+    if (!(await PermissionsOf(quota, http, logger)).CanApprove) return Results.Json(new { error = PermissionMessages.NoApprove }, statusCode: 403);
     try
     {
         var user = authSettings.Enabled ? AuthSetup.DisplayName(http.User) : "(giriş kapalı)";
@@ -444,9 +446,10 @@ app.MapGet("/api/audit", async (string? scope, int? limit, bool? full, CatalogSe
 
 // Analistin onayladığı cevabı kataloğa kaydeder. Dayanaklar (metotlar ve parmak izleri) sunucuda hesaplanır.
 app.MapPost("/api/catalog", async (SaveCatalogRequest req, CatalogService catalog, SourceTracker tracker, VectorSyncTrigger vectorSync,
-    PricingOptions pricing, HttpContext http, ILogger<Program> logger, CancellationToken ct) =>
+    PricingOptions pricing, QuotaService quota, HttpContext http, ILogger<Program> logger, CancellationToken ct) =>
 {
     if (!catalog.IsConfigured) return Results.Json(new { error = "Katalog yapılandırılmadı." }, statusCode: 503);
+    if (!(await PermissionsOf(quota, http, logger)).CanApprove) return Results.Json(new { error = PermissionMessages.NoApprove }, statusCode: 403);
     if (string.IsNullOrWhiteSpace(req.Question) || string.IsNullOrWhiteSpace(req.Answer))
         return Results.BadRequest(new { error = "Soru ve cevap boş olamaz." });
 
@@ -656,6 +659,13 @@ app.MapPost("/api/ask", async (AskRequest request, AnalystAgent agent, ScopeServ
         return;
     }
 
+    if (!(await PermissionsOf(quota, http, logger)).CanAsk)
+    {
+        http.Response.StatusCode = StatusCodes.Status403Forbidden;
+        await http.Response.WriteAsJsonAsync(new { error = PermissionMessages.NoAsk });
+        return;
+    }
+
     if (request.Question.Trim().Length > maxQuestionChars)
     {
         http.Response.StatusCode = StatusCodes.Status400BadRequest;
@@ -783,6 +793,22 @@ app.MapPut("/api/admin/report/rates", (ReportRatesRequest req, ReportService rep
 app.MapGet("/api/admin/access", (QuotaService quota, HttpContext http) =>
     Results.Json(new { isAdmin = quota.IsAdmin(http, authSettings) }));
 
+// Giriş yapan kullanıcının soru sorma / onay yetkisi. Kayıtlara erişilemezse engellenmez (hata loglanır), kota gibi.
+async Task<UserPermissions> PermissionsOf(QuotaService quota, HttpContext http, ILogger logger)
+{
+    if (!catalogOptionsForQuota.IsConfigured) return new UserPermissions(true, true, false, quota.IsAdmin(http, authSettings));
+    try { return await quota.GetPermissionsAsync(http, authSettings, http.RequestAborted); }
+    catch (Exception ex) when (ex is CosmosException or InvalidOperationException or Azure.Identity.AuthenticationFailedException)
+    {
+        logger.LogError(ex, "Yetkiler okunamadı; istek engellenmedi");
+        return new UserPermissions(true, true, false, quota.IsAdmin(http, authSettings));
+    }
+}
+
+// Ekran: soru sorma ve onay düğmelerini yetkiye göre gösterir (asıl kontrol uç noktalarda).
+app.MapGet("/api/permissions", async (QuotaService quota, HttpContext http, ILogger<Program> logger) =>
+    Results.Json(await PermissionsOf(quota, http, logger)));
+
 string AdminName(HttpContext http) => authSettings.Enabled
     ? AuthSetup.DisplayName(http.User) ?? AuthSetup.Email(http.User) ?? "bilinmiyor"
     : "yerel (giriş kapalı)";
@@ -818,6 +844,8 @@ app.MapGet("/api/admin/users", (QuotaService quota, QuotaOptions quotaOptions, P
             defaultChangedBy = settings.ChangedBy,
             defaultChangedAt = settings.ChangedAt,
             pricing = AnalystAgent.PricingReport(pricing),
+            permissions = await quota.GetPermissionSettingsAsync(http.RequestAborted),
+            admins = quotaOptions.Admins.Select(a => a.Trim().ToLowerInvariant()),
             users = users.OrderByDescending(u => u.Status.Used).ThenBy(u => u.User.Email).Select(u => new
             {
                 email = u.User.Email,
@@ -833,6 +861,10 @@ app.MapGet("/api/admin/users", (QuotaService quota, QuotaOptions quotaOptions, P
                 // Bu ayın ölçülen maliyeti ve karşılık geldiği token (maliyet kaydından önceki kullanım bunun dışında).
                 costUsd = u.User.Months.GetValueOrDefault(QuotaService.CurrentMonth())?.CostUsd ?? 0,
                 costTokens = u.User.Months.GetValueOrDefault(QuotaService.CurrentMonth())?.CostTokens ?? 0,
+                canAsk = u.User.CanAsk == true,
+                canApprove = u.User.CanApprove == true,
+                permissionsChangedBy = u.User.PermissionsChangedBy,
+                permissionsChangedAt = u.User.PermissionsChangedAt,
                 limitChangedBy = u.User.LimitChangedBy,
                 limitChangedAt = u.User.LimitChangedAt,
             }),
@@ -859,6 +891,23 @@ app.MapPut("/api/admin/users/limit", (AdminUserLimitRequest req, QuotaService qu
         if (req.MonthlyTokens is < 0 or > MaxMonthlyTokens)
             return Results.BadRequest(new { error = $"Hak 0 ile {MaxMonthlyTokens:N0} token arasında olmalı." });
         var updated = await quota.SetUserLimitsAsync(emails, req.MonthlyTokens, AdminName(http), http.RequestAborted);
+        return Results.Json(new { updated });
+    }));
+
+// Soru sorma / onay yetkisi modu: false = herkes, true = yalnızca yöneticiler ve yetki verilenler.
+app.MapPut("/api/admin/permissions/mode", (AdminPermissionModeRequest req, QuotaService quota, HttpContext http, ILogger<Program> logger) =>
+    AdminCall(quota, http, logger, async () =>
+        Results.Json(await quota.SetRestrictedAsync(req.Restricted, AdminName(http), http.RequestAborted))));
+
+// Kişi bazında yetki (null olan değişmez).
+app.MapPut("/api/admin/users/permissions", (AdminUserPermissionsRequest req, QuotaService quota, HttpContext http, ILogger<Program> logger) =>
+    AdminCall(quota, http, logger, async () =>
+    {
+        var emails = (req.Emails ?? []).Select(e => e.Trim()).Where(e => e.Length > 0).ToList();
+        if (emails.Count == 0) return Results.BadRequest(new { error = "En az bir kullanıcı seçin." });
+        if (emails.Count > 1000) return Results.BadRequest(new { error = "Tek seferde en fazla 1.000 kullanıcı güncellenebilir." });
+        if (req.CanAsk == null && req.CanApprove == null) return Results.BadRequest(new { error = "Değiştirilecek yetki seçilmedi." });
+        var updated = await quota.SetUserPermissionsAsync(emails, req.CanAsk, req.CanApprove, AdminName(http), http.RequestAborted);
         return Results.Json(new { updated });
     }));
 
@@ -892,3 +941,12 @@ record AdminDefaultLimitRequest(long MonthlyTokens);
 
 /// <summary>Kullanıcılar sayfası: seçili kullanıcılara kişiye özel hak (null: kişiye özel hakkı kaldır, varsayılana dön).</summary>
 record AdminUserLimitRequest(List<string>? Emails, long? MonthlyTokens);
+record AdminPermissionModeRequest(bool Restricted);
+record AdminUserPermissionsRequest(List<string>? Emails, bool? CanAsk, bool? CanApprove);
+
+/// <summary>Yetkisiz soru sorma / onay isteklerine dönen mesajlar.</summary>
+static class PermissionMessages
+{
+    public const string NoAsk = "Modele soru sorma yetkiniz yok. Kayıtlı sorulardaki onaylı cevapları görebilirsiniz; yetki için yöneticinize başvurun.";
+    public const string NoApprove = "Cevap onaylama ve kayıtlı soruları değiştirme yetkiniz yok. Yetki için yöneticinize başvurun.";
+}

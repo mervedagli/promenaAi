@@ -250,6 +250,15 @@ public static partial class DocumentEndpoints
 
             if (!store.IsConfigured) { await Fail(503, "Doküman deposu yapılandırılmadı (Catalog:Endpoint)."); return; }
             if (string.IsNullOrWhiteSpace(req.Question)) { await Fail(400, "Soru boş olamaz."); return; }
+            // Soru sorma yetkisi (kayıtlara erişilemezse engellenmez).
+            try
+            {
+                if (!(await quota.GetPermissionsAsync(http, auth, http.RequestAborted)).CanAsk) { await Fail(403, PermissionMessages.NoAsk); return; }
+            }
+            catch (Exception ex) when (ex is CosmosException or InvalidOperationException or Azure.Identity.AuthenticationFailedException)
+            {
+                logger.LogError(ex, "Yetkiler okunamadı; istek engellenmedi");
+            }
             var ids = (req.DocIds ?? []).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().ToList();
             if (ids.Count == 0) { await Fail(400, "En az bir doküman seçin."); return; }
             if (ids.Count > 10) { await Fail(400, "En fazla 10 doküman seçilebilir."); return; }
