@@ -456,6 +456,31 @@
       `${nfTr(u.requests)} model isteği${secs ? ` · ${secs < 60 ? secs + " sn" : Math.floor(secs / 60) + " dk " + (secs % 60) + " sn"}` : ""}` +
       `${u.model ? ` <span class="muted">(${escapeHtml(u.model)} fiyatlarıyla)</span>` : ""}</div>`;
   }
+  // Onaylayanın kazanç beyanı ve programın ölçtüğü düzenleme oranı (eski kayıtlarda yoktur).
+  const BN_FOR = { developer: "yazılımcı", analyst: "analist / tester", both: "yazılımcı ve analist" };
+  const BN_ACC = { 100: "Tam doğru", 75: "Küçük düzeltme gerekti", 50: "Kısmen doğru" };
+  const BN_PURPOSE = { test: "Test senaryosu", analysis: "Analiz dokümanı", support: "Müşteri / destek sorusu", bug: "Hata inceleme", info: "Bilgi edinme" };
+  const BN_VERIFIED = { self: "kendi bilgisiyle", developer: "yazılımcıya teyit ettirerek", test: "testte deneyerek" };
+  const fmtMinutes = (m) => m < 60 ? `${m} dk` : m % 60 ? `${Math.floor(m / 60)} sa ${m % 60} dk` : `${m / 60} saat`;
+  function benefitLine(b, editRatio) {
+    if (!b) return "";
+    const parts = [`Kazanılan süre: <strong>${fmtMinutes(b.savedMinutes)}</strong> (${BN_FOR[b.savedFor] || b.savedFor})`,
+      `Doğruluk: <strong>${BN_ACC[b.accuracy] || "%" + b.accuracy}</strong>` +
+        (b.verifiedBy ? ` (${BN_VERIFIED[b.verifiedBy] || b.verifiedBy})` : ""),
+      `Amaç: ${BN_PURPOSE[b.purpose] || escapeHtml(b.purpose)}`];
+    if (editRatio > 0) parts.push(`Onaylarken değiştirilen: %${Math.round(editRatio * 100)}`);
+    if (b.workItem) parts.push(`İş kaydı: ${escapeHtml(b.workItem)}`);
+    return `<div class="usage-line">${parts.join(" · ")}</div>`;
+  }
+  // Tekrar kullanım: soru sorarken katalogdan gelip işe yarayan / "Yeniden incele" denen / görüntülenen.
+  function reuseLine(r) {
+    if (!r || r.used + r.reask + r.views + r.notThis === 0) return "";
+    const parts = [`Tekrar kullanım: <strong>${r.used}</strong>`];
+    if (r.reask) parts.push(`yeniden incelendi: ${r.reask}`);
+    if (r.trust != null && r.used + r.reask >= 3) parts.push(`güven: %${Math.round(r.trust * 100)}`);
+    parts.push(`görüntülenme: ${r.views}`);
+    return `<div class="usage-line">${parts.join(" · ")}</div>`;
+  }
   const modeTag = (verified) => verified === false ? "Hızlı mod" : "Dengeli mod";
   const modeBadge = (verified) => `<span class="badge ${verified === false ? "stale" : "info"}">${modeTag(verified)}</span>`;
   // Onay penceresi: kullanıcı "Sil"e basarsa true döner (Esc / Vazgeç / dışarı tıklama: false).
@@ -512,6 +537,9 @@
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || res.status);
       const x = data.entry;
+      // Açıp okumak "görüntüleme" sayılır (kazanca eklenmez; kişi + kayıt + gün başına bir kez).
+      fetch("/api/catalog/usage", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scopeId: x.scopeId, id: x.id, kind: "view" }) }).catch(() => { /* yok say */ });
       const status = data.upToDate ? "Dayandığı kod onaydan beri değişmedi."
         : `<details class="changes"><summary>Dayandığı kod ${data.codeChangedAt ? `<strong>${formatDay(data.codeChangedAt)}</strong> tarihinde ` : ""}değişti; yeniden kontrol edilmeli.` +
           `<span class="more">${data.changes.length} değişikliği göster</span></summary>` +
@@ -520,7 +548,7 @@
       const share = new URL(location.href); share.searchParams.set("open", div.dataset.key);
       const edited = x.originalAnswer ? '<div>Onaylayan, cevabı kaydetmeden önce düzenledi.</div>' : "";
       b.innerHTML = `<div class="rule-info"><span class="badge ver">Sürüm ${x.version || 1}</span> ${modeBadge(x.verified)} ` +
-        `${escapeHtml(x.approvedBy)} · ${formatDate(x.approvedAt)}<br>${status}${edited}${usageLine(x.usage)}${x.note ? `<div><strong>Not:</strong> ${escapeHtml(x.note)}</div>` : ""}</div>` +
+        `${escapeHtml(x.approvedBy)} · ${formatDate(x.approvedAt)}<br>${status}${edited}${benefitLine(x.benefit, x.editRatio)}${reuseLine(data.reuse)}${usageLine(x.usage)}${x.note ? `<div><strong>Not:</strong> ${escapeHtml(x.note)}</div>` : ""}</div>` +
         renderAnswer(x.answer) + renderVersions(x.history) +
         `<div class="rule-actions"><a class="btn${data.upToDate ? " secondary" : ""}" href="/ask?${ask}">Tekrar sor</a>` +
         `<button type="button" class="btn secondary" data-copy="${escapeHtml(share.toString())}">Bağlantıyı kopyala</button>` +

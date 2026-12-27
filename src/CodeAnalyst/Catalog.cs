@@ -56,6 +56,18 @@ public sealed class CatalogEntry
     /// <summary>Cevabın üretilmesinde harcanan token ve maliyet (onay anında kaydedilir; eski kayıtlarda yoktur).</summary>
     [JsonPropertyName("usage"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public CatalogUsage? Usage { get; set; }
 
+    /// <summary>Onaylayanın beyan ettiği kazanç ve doğruluk (onay penceresi; eski kayıtlarda yoktur).</summary>
+    [JsonPropertyName("benefit"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public AnswerBenefit? Benefit { get; set; }
+
+    /// <summary>
+    /// Onaylayan cevabı ne kadar değiştirdi (0 = hiç, 1 = tamamen; kelime bazında). Program hesaplar; beyan edilen
+    /// doğruluğun yanında objektif bir gösterge olarak raporlanır.
+    /// </summary>
+    [JsonPropertyName("editRatio"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? EditRatio { get; set; }
+
+    /// <summary>Onaylayanın e-postası (giriş açıksa). Kendi kaydını açması tekrar kullanım sayılmasın diye.</summary>
+    [JsonPropertyName("approvedByEmail"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? ApprovedByEmail { get; set; }
+
     /// <summary>Cevabın dayandığı kod parçaları ve onay anındaki parmak izleri.</summary>
     [JsonPropertyName("sources")] public List<SourceRef> Sources { get; set; } = [];
 
@@ -90,7 +102,7 @@ public sealed class CatalogEntry
     {
         Version = CurrentVersion, Question = Question, Answer = Answer, Note = Note, ApprovedBy = ApprovedBy,
         ApprovedAt = ApprovedAt, Mode = Mode, Verified = Verified, OriginalAnswer = OriginalAnswer,
-        TopicId = TopicId, TopicIds = TopicIds, Usage = Usage,
+        TopicId = TopicId, TopicIds = TopicIds, Usage = Usage, Benefit = Benefit, EditRatio = EditRatio,
     };
 }
 
@@ -135,6 +147,71 @@ public sealed class CatalogVersion
     [JsonPropertyName("topicId")] public string? TopicId { get; set; }
     [JsonPropertyName("topicIds")] public List<string>? TopicIds { get; set; }
     [JsonPropertyName("usage"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public CatalogUsage? Usage { get; set; }
+    [JsonPropertyName("benefit"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public AnswerBenefit? Benefit { get; set; }
+    [JsonPropertyName("editRatio"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? EditRatio { get; set; }
+}
+
+/// <summary>
+/// Onaylayanın beyanı: bu bilgiyi programsız öğrenmek ne kadar sürerdi, kimin zamanı, cevap ne kadar doğru, ne için
+/// kullanılacak. Rapor sayfası kazanılan süreyi ve doğruluğu buradan hesaplar. Değerler <see cref="BenefitCodes"/>'daki
+/// sabit listelerden gelir (sunucu doğrular).
+/// </summary>
+public sealed class AnswerBenefit
+{
+    /// <summary>Kazanılan süre (dakika).</summary>
+    [JsonPropertyName("savedMinutes")] public int SavedMinutes { get; set; }
+    /// <summary>Kimin zamanı: developer / analyst / both.</summary>
+    [JsonPropertyName("savedFor")] public string SavedFor { get; set; } = "developer";
+    /// <summary>Doğruluk yüzdesi: 100 (tam doğru), 75 (küçük düzeltme), 50 (kısmen).</summary>
+    [JsonPropertyName("accuracy")] public int Accuracy { get; set; }
+    /// <summary>Kullanım amacı: test / analysis / support / bug / info.</summary>
+    [JsonPropertyName("purpose")] public string Purpose { get; set; } = "info";
+    /// <summary>Nasıl doğrulandı (isteğe bağlı): self / developer / test.</summary>
+    [JsonPropertyName("verifiedBy"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? VerifiedBy { get; set; }
+    /// <summary>İlgili iş kaydı (isteğe bağlı, ör. Azure DevOps work item numarası).</summary>
+    [JsonPropertyName("workItem"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? WorkItem { get; set; }
+}
+
+/// <summary>Kazanç alanlarının izin verilen değerleri (ekrandaki seçeneklerle aynı).</summary>
+public static class BenefitCodes
+{
+    public static readonly string[] SavedFor = ["developer", "analyst", "both"];
+    public static readonly int[] Accuracy = [100, 75, 50];
+    public static readonly string[] Purpose = ["test", "analysis", "support", "bug", "info"];
+    public static readonly string[] VerifiedBy = ["self", "developer", "test"];
+    public const int MaxMinutes = 2400;   // 5 iş günü
+
+    /// <summary>
+    /// İki metnin kelime bazında ne kadar farklı olduğu (0-1): düzenleme mesafesi / uzun olanın kelime sayısı.
+    /// Çok uzun metinlerde (her biri 4.000 kelimeden fazla) satır kümesi farkıyla yaklaşık hesaplanır.
+    /// </summary>
+    public static double EditRatio(string original, string edited)
+    {
+        var a = Words(original);
+        var b = Words(edited);
+        if (a.Length == 0 && b.Length == 0) return 0;
+        if (a.Length > 4000 || b.Length > 4000)
+        {
+            var la = original.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToHashSet();
+            var lb = edited.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToHashSet();
+            var union = la.Union(lb).Count();
+            return union == 0 ? 0 : Math.Round(1 - la.Intersect(lb).Count() / (double)union, 3);
+        }
+        var prev = new int[b.Length + 1];
+        var cur = new int[b.Length + 1];
+        for (var j = 0; j <= b.Length; j++) prev[j] = j;
+        for (var i = 1; i <= a.Length; i++)
+        {
+            cur[0] = i;
+            for (var j = 1; j <= b.Length; j++)
+                cur[j] = Math.Min(Math.Min(prev[j] + 1, cur[j - 1] + 1), prev[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1));
+            (prev, cur) = (cur, prev);
+        }
+        return Math.Round(Math.Min(1, prev[b.Length] / (double)Math.Max(a.Length, b.Length)), 3);
+    }
+
+    private static string[] Words(string text) =>
+        text.Split((char[])[' ', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries);
 }
 
 /// <summary>

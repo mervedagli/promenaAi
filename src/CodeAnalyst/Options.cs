@@ -204,6 +204,12 @@ public sealed class CatalogOptions
     public string AuditContainer { get; set; } = "audit";
 
     /// <summary>
+    /// Onaylı cevapların kullanım kayıtları (tekrar kullanım, görüntüleme, "yeniden incele"). Aynı veritabanında,
+    /// bölümleme anahtarı "/month" ("2026-12"): rapor sayfası ay ay okur.
+    /// </summary>
+    public string UsageContainer { get; set; } = "catalog-usage";
+
+    /// <summary>
     /// "Sor"a basıldığında, bu benzerliğin (0-1) üstündeki ve kodu değişmemiş onaylı kural model çağrılmadan
     /// doğrudan açılır. 1'den büyük bir değer otomatik açmayı kapatır (yalnızca öneri listesi gösterilir).
     /// </summary>

@@ -37,6 +37,31 @@ static string[] TopicIdsOf(string? topicId, string[]? topicIds) =>
     (topicIds is { Length: > 0 } ? topicIds : string.IsNullOrEmpty(topicId) ? [] : [topicId])
     .Where(t => !string.IsNullOrWhiteSpace(t)).Distinct().ToArray();
 
+// Onay penceresindeki kazanç beyanı: değerler sabit listelerden olmalı. Beyan gönderilmediyse (eski ekran) boş kalır.
+static (AnswerBenefit? Benefit, string? Error) BenefitOf(AnswerBenefitRequest? b)
+{
+    if (b == null) return (null, null);
+    if (b.SavedMinutes is < 1 or > BenefitCodes.MaxMinutes)
+        return (null, $"Kazanılan süre 1 ile {BenefitCodes.MaxMinutes} dakika arasında olmalı.");
+    if (!BenefitCodes.SavedFor.Contains(b.SavedFor)) return (null, "Kazanılan sürenin kime ait olduğu seçilmeli.");
+    if (!BenefitCodes.Accuracy.Contains(b.Accuracy)) return (null, "Cevabın doğruluğu seçilmeli.");
+    if (!BenefitCodes.Purpose.Contains(b.Purpose)) return (null, "Kullanım amacı seçilmeli.");
+    if (!string.IsNullOrEmpty(b.VerifiedBy) && !BenefitCodes.VerifiedBy.Contains(b.VerifiedBy)) return (null, "Doğrulama şekli geçersiz.");
+    var workItem = b.WorkItem?.Trim();
+    if (workItem is { Length: > 100 }) return (null, "İş kaydı en fazla 100 karakter olabilir.");
+    return (new AnswerBenefit
+    {
+        SavedMinutes = b.SavedMinutes, SavedFor = b.SavedFor!, Accuracy = b.Accuracy, Purpose = b.Purpose!,
+        VerifiedBy = string.IsNullOrEmpty(b.VerifiedBy) ? null : b.VerifiedBy,
+        WorkItem = string.IsNullOrEmpty(workItem) ? null : workItem,
+    }, null);
+}
+
+// Kullanım sayımında kişi: giriş açıksa e-posta (ad yedek), kapalıysa tek bir yerel kullanıcı.
+static (string User, string? UserName) ReuseUser(HttpContext http, bool authEnabled) => authEnabled
+    ? (AuthSetup.Email(http.User) ?? AuthSetup.DisplayName(http.User) ?? "bilinmiyor", AuthSetup.DisplayName(http.User))
+    : ("yerel", null);
+
 // Onaylanan cevabın token ve maliyeti: sayılar ekrandan gelir, tutar sunucudaki fiyatlarla hesaplanır.
 static CatalogUsage? UsageOf(AnswerUsageRequest? u, PricingOptions pricing)
 {
@@ -107,6 +132,7 @@ builder.Services.AddHostedService<CatalogFreshnessSweeper>();
 var catalogOptionsForQuota = builder.Configuration.GetSection("Catalog").Get<CatalogOptions>() ?? new CatalogOptions();
 builder.Services.AddSingleton(catalogOptionsForQuota);
 builder.Services.AddSingleton<CatalogService>();
+builder.Services.AddSingleton<CatalogReuseService>();
 // Kullanıcı başına aylık token hakkı (giriş yapan kullanıcılar "users" kapsayıcısına kaydedilir).
 builder.Services.AddSingleton(builder.Configuration.GetSection("Quota").Get<QuotaOptions>() ?? new QuotaOptions());
 builder.Services.AddSingleton<QuotaService>();
@@ -329,7 +355,7 @@ app.MapGet("/api/catalog/browse", async ([AsParameters] CatalogBrowseQuery query
 app.MapGet("/rules", (IWebHostEnvironment env, HttpContext http) => DocumentEndpoints.Page(env, http, "rules.html"));
 
 app.MapGet("/api/catalog/{scopeId}/{id}", async (string scopeId, string id, CatalogService catalog, SourceTracker tracker,
-    ILogger<Program> logger, CancellationToken ct) =>
+    CatalogReuseService reuse, ILogger<Program> logger, CancellationToken ct) =>
 {
     if (!catalog.IsConfigured) return Results.Json(new { error = "Katalog yapılandırılmadı." }, statusCode: 503);
     try
@@ -337,7 +363,15 @@ app.MapGet("/api/catalog/{scopeId}/{id}", async (string scopeId, string id, Cata
         var entry = await catalog.GetAsync(scopeId, id, ct);
         if (entry == null) return Results.NotFound();
         var f = tracker.Check(entry);
-        return Results.Json(new { entry, f.UpToDate, f.Changes, codeChangedAt = f.ChangedAt });
+        // Kullanım sayıları okunamazsa kayıt yine gösterilir.
+        ReuseStats? stats = null;
+        try { stats = await reuse.StatsAsync(entry.ScopeId, entry.Id, ct); }
+        catch (Exception ex) when (ex is CosmosException or InvalidOperationException or Azure.Identity.AuthenticationFailedException)
+        {
+            logger.LogWarning(ex, "Kullanım sayıları okunamadı ({Scope}/{Id})", entry.ScopeId, entry.Id);
+        }
+        return Results.Json(new { entry, f.UpToDate, f.Changes, codeChangedAt = f.ChangedAt,
+            reuse = stats == null ? null : new { stats.Used, stats.NotThis, stats.Reask, stats.Views, stats.Trust } });
     }
     catch (Exception ex) when (ex is CosmosException or InvalidOperationException or Azure.Identity.AuthenticationFailedException)
     {
@@ -419,6 +453,9 @@ app.MapPost("/api/catalog", async (SaveCatalogRequest req, CatalogService catalo
     var approvedBy = authSettings.Enabled ? AuthSetup.DisplayName(http.User) : req.ApprovedBy;
     if (string.IsNullOrWhiteSpace(approvedBy))
         return Results.BadRequest(new { error = "Onaylayan kişinin adı zorunludur." });
+    var (benefit, benefitError) = BenefitOf(req.Benefit);
+    if (benefitError != null) return Results.BadRequest(new { error = benefitError });
+    var originalAnswer = !string.IsNullOrWhiteSpace(req.OriginalAnswer) && req.OriginalAnswer != req.Answer ? req.OriginalAnswer : null;
 
     var entry = new CatalogEntry
     {
@@ -433,9 +470,12 @@ app.MapPost("/api/catalog", async (SaveCatalogRequest req, CatalogService catalo
         Mode = string.IsNullOrWhiteSpace(req.Mode) ? null : ResolveMode(req.Mode, false).Id,
         Verified = req.Verified ?? true,
         // Onaylayan cevabı düzenlediyse modelin ilk metni de saklanır (kimin neyi değiştirdiği görülebilsin).
-        OriginalAnswer = !string.IsNullOrWhiteSpace(req.OriginalAnswer) && req.OriginalAnswer != req.Answer ? req.OriginalAnswer : null,
+        OriginalAnswer = originalAnswer,
         Sources = tracker.ExtractSources(req.Answer, req.ScopeId),
         Usage = UsageOf(req.Usage, pricing),
+        Benefit = benefit,
+        EditRatio = originalAnswer == null ? 0 : BenefitCodes.EditRatio(originalAnswer, req.Answer),
+        ApprovedByEmail = authSettings.Enabled ? AuthSetup.Email(http.User) : null,
     };
 
     try
@@ -499,6 +539,47 @@ app.MapGet("/api/catalog/search", async (string q, string? scope, string? topic,
 // - exact: birebir aynı soru → doğrudan açılır.
 // - best: kelime benzerliği (soru + onaylı cevap metni) Catalog:AutoOpenThreshold üstünde ve kodu değişmemiş en iyi kayıt → doğrudan açılır.
 // - similar: anlam benzerliği Catalog:SuggestThreshold ve üstündeki diğer kayıtlar → öneri listesi.
+// Onaylı cevabın gösterimi (tekrar kullanım sayımı). kind: "match" (soru sorarken katalogdan geldi) veya "view"
+// (kayıtlı sorulardan açıp okudu). Aynı kişi + kayıt + gün bir kez sayılır; onaylayanın kendi gösterimi sayılmaz.
+// Sayım başarısız olursa ekran etkilenmez (hata loglanır).
+app.MapPost("/api/catalog/usage", async (ReuseRequest req, CatalogService catalog, SourceTracker tracker, CatalogReuseService reuse,
+    HttpContext http, ILogger<Program> logger, CancellationToken ct) =>
+{
+    if (!reuse.IsConfigured) return Results.Json(new { skipped = "katalog kapalı" });
+    if (req.Kind is not (ReuseRecord.KindMatch or ReuseRecord.KindView)) return Results.BadRequest(new { error = "Geçersiz tür." });
+    var (user, userName) = ReuseUser(http, authSettings.Enabled);
+    try
+    {
+        var entry = await catalog.GetAsync(req.ScopeId, req.Id, ct);
+        if (entry == null) return Results.NotFound();
+        var record = await reuse.RecordAsync(entry, req.Kind, tracker.Check(entry).UpToDate, user, userName, ct);
+        return record == null
+            ? Results.Json(new { skipped = "kendi onayladığı kayıt" })
+            : Results.Json(new { record.Id, record.Month, record.Status });
+    }
+    catch (Exception ex) when (ex is CosmosException or InvalidOperationException or Azure.Identity.AuthenticationFailedException)
+    {
+        logger.LogWarning(ex, "Kullanım kaydedilemedi ({Scope}/{Id})", req.ScopeId, req.Id);
+        return Results.Json(new { skipped = "kaydedilemedi" });
+    }
+});
+
+// Katalog cevabından sonra kullanıcı modele sordu: "not-this" (Bu değil / başka öneri) veya "reask" (Yeniden incele).
+app.MapPost("/api/catalog/usage/{month}/{id}/reject", async (string month, string id, ReuseRejectRequest req, CatalogReuseService reuse,
+    HttpContext http, ILogger<Program> logger, CancellationToken ct) =>
+{
+    if (!reuse.IsConfigured) return Results.Json(new { ok = false });
+    try
+    {
+        return Results.Json(new { ok = await reuse.RejectAsync(month, id, req.Status, ReuseUser(http, authSettings.Enabled).User, ct) });
+    }
+    catch (Exception ex) when (ex is CosmosException or InvalidOperationException or Azure.Identity.AuthenticationFailedException)
+    {
+        logger.LogWarning(ex, "Kullanım durumu güncellenemedi ({Month}/{Id})", month, id);
+        return Results.Json(new { ok = false });
+    }
+});
+
 app.MapPost("/api/catalog/match", async (CatalogMatchRequest req, CatalogService catalog, CatalogOptions catalogOptions,
     RelatedAnswerService relatedAnswers, SourceTracker tracker, ScopeService scopes, ILogger<Program> logger, CancellationToken ct) =>
 {
@@ -771,7 +852,12 @@ public sealed record NarrowingPreviewRequest(string Question, string? ScopeId = 
 public sealed record EvidencePreviewRequest(string Draft, string? ScopeId = null, string? TopicId = null, string[]? TopicIds = null);
 public sealed record SaveCatalogRequest(string Question, string Answer, string? ApprovedBy, string? ScopeId = null, string? TopicId = null,
     string? Note = null, string? Mode = null, bool? Verified = null, string? OriginalAnswer = null, string[]? TopicIds = null,
-    AnswerUsageRequest? Usage = null);
+    AnswerUsageRequest? Usage = null, AnswerBenefitRequest? Benefit = null);
+/// <summary>Onay penceresindeki kazanç beyanı (değerler <see cref="BenefitCodes"/> listelerinden).</summary>
+public sealed record AnswerBenefitRequest(int SavedMinutes, string? SavedFor, int Accuracy, string? Purpose, string? VerifiedBy = null,
+    string? WorkItem = null);
+public sealed record ReuseRequest(string ScopeId, string Id, string Kind);
+public sealed record ReuseRejectRequest(string Status);
 /// <summary>Ekranın token dökümünden gelen sayılar (maliyet sunucuda bunlardan hesaplanır).</summary>
 public sealed record AnswerUsageRequest(long InputTokens, long CachedTokens, long OutputTokens, int Requests, double Seconds);
 public sealed record SourcesPreviewRequest(string Answer, string? ScopeId = null);

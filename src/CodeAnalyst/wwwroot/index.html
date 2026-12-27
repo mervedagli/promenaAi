@@ -252,7 +252,30 @@
     dialog.edit-dlg { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 0; border: 1px solid var(--border);
       border-radius: 18px; background: var(--panel); color: var(--text); box-shadow: 0 24px 64px rgba(0,0,0,.35); }
     dialog.edit-dlg::backdrop { background: rgba(10, 14, 20, .55); }
-    dialog.edit-dlg[open] { display: flex; flex-direction: column; }
+    dialog.edit-dlg[open] { display: flex; flex-direction: column; overflow-y: auto; }
+    /* Onay penceresindeki kazanç beyanı: seçenekler hap düğmeler olarak (radyo) */
+    .bn { margin: 16px 24px 0; display: grid; gap: 12px; }
+    .bn h4 { margin: 0; font-size: 15px; }
+    .bn .bn-sub { margin: -8px 0 0; font-size: 13px; color: var(--muted); }
+    .bn-q { display: grid; gap: 6px; border: 0; padding: 0; margin: 0; min-width: 0; }
+    .bn-q legend { padding: 0; margin-bottom: 6px; font-size: 14px; font-weight: 600; }
+    .bn-pills { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .bn-pills label { position: relative; }
+    .bn-pills input[type=radio] { position: absolute; opacity: 0; pointer-events: none; }
+    .bn-pills span { display: inline-block; padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; font-size: 13px;
+      cursor: pointer; background: var(--field); user-select: none; }
+    .bn-pills span:hover { border-color: var(--accent); }
+    .bn-pills input:checked + span { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+    .bn-pills input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .bn-pills .bn-other { width: 92px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--field);
+      color: var(--text); font: inherit; font-size: 13px; }
+    .bn-q.missing legend { color: var(--error); }
+    .bn details summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+    .bn-extra { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
+    .bn-extra label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+    .bn-extra select, .bn-extra input { padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--field);
+      color: var(--text); font: inherit; font-size: 13px; min-width: 180px; }
+    @media (max-width: 640px) { .bn { margin-left: 16px; margin-right: 16px; } }
     .ed-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 22px 24px 0; }
     .ed-head h3 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
     .ed-close { flex: none; background: transparent; color: var(--text); border: 0; padding: 4px; border-radius: 8px; cursor: pointer; }
@@ -270,7 +293,7 @@
     .ed-tools button:hover { background: var(--code-bg); }
     .ed-tools button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
     .ed-tools svg { width: 18px; height: 18px; }
-    .ed-area { min-height: 220px; max-height: 50vh; overflow-y: auto; padding: 12px 16px; outline: none; font-size: 15px; line-height: 1.6; }
+    .ed-area { min-height: 180px; max-height: 38vh; overflow-y: auto; padding: 12px 16px; outline: none; font-size: 15px; line-height: 1.6; }
     .ed-area > :first-child { margin-top: 0; }
     .ed-area h2 { font-size: 19px; margin: 14px 0 6px; } .ed-area h3 { font-size: 16px; margin: 12px 0 4px; }
     .ed-area ul, .ed-area ol { padding-left: 24px; } .ed-area ul li::marker { color: var(--accent); }
@@ -834,6 +857,49 @@
       <div id="edArea" class="ed-area" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="edTitle" spellcheck="true"></div>
       <div class="ed-count" id="edCount" aria-live="polite"></div>
     </div>
+    <div class="bn" id="bnForm">
+      <h4>Kazanç ve doğruluk</h4>
+      <p class="bn-sub">Raporlama için: bu cevabın ne kadar zaman kazandırdığı ve ne kadar doğru olduğu.</p>
+      <fieldset class="bn-q" data-q="minutes"><legend>Bu bilgiyi yazılımcıya sorarak veya kodu inceleyerek öğrenmek ne kadar sürerdi?</legend>
+        <div class="bn-pills">
+          <label><input type="radio" name="bnMinutes" value="15"><span>15 dk</span></label>
+          <label><input type="radio" name="bnMinutes" value="30"><span>30 dk</span></label>
+          <label><input type="radio" name="bnMinutes" value="60"><span>1 saat</span></label>
+          <label><input type="radio" name="bnMinutes" value="120"><span>2 saat</span></label>
+          <label><input type="radio" name="bnMinutes" value="240"><span>Yarım gün</span></label>
+          <label><input type="radio" name="bnMinutes" value="480"><span>1 gün</span></label>
+          <label><input type="radio" name="bnMinutes" value="other"><span>Diğer</span></label>
+          <input type="number" id="bnOther" class="bn-other" min="1" max="2400" step="5" placeholder="dakika" hidden aria-label="Kazanılan süre (dakika)">
+        </div></fieldset>
+      <fieldset class="bn-q" data-q="for"><legend>Kimin zamanı kazanıldı?</legend>
+        <div class="bn-pills">
+          <label><input type="radio" name="bnFor" value="developer"><span>Yazılımcı</span></label>
+          <label><input type="radio" name="bnFor" value="analyst"><span>Analist / tester</span></label>
+          <label><input type="radio" name="bnFor" value="both"><span>İkisi</span></label>
+        </div></fieldset>
+      <fieldset class="bn-q" data-q="accuracy"><legend>Cevap ne kadar doğru?</legend>
+        <div class="bn-pills">
+          <label><input type="radio" name="bnAccuracy" value="100"><span>Tam doğru</span></label>
+          <label><input type="radio" name="bnAccuracy" value="75"><span>Küçük düzeltme gerekti</span></label>
+          <label><input type="radio" name="bnAccuracy" value="50"><span>Kısmen doğru</span></label>
+        </div></fieldset>
+      <fieldset class="bn-q" data-q="purpose"><legend>Ne için kullanılacak?</legend>
+        <div class="bn-pills">
+          <label><input type="radio" name="bnPurpose" value="test"><span>Test senaryosu</span></label>
+          <label><input type="radio" name="bnPurpose" value="analysis"><span>Analiz dokümanı</span></label>
+          <label><input type="radio" name="bnPurpose" value="support"><span>Müşteri / destek sorusu</span></label>
+          <label><input type="radio" name="bnPurpose" value="bug"><span>Hata inceleme</span></label>
+          <label><input type="radio" name="bnPurpose" value="info"><span>Bilgi edinme</span></label>
+        </div></fieldset>
+      <details><summary>Ek bilgiler (isteğe bağlı)</summary>
+        <div class="bn-extra">
+          <label>Nasıl doğrulandı?
+            <select id="bnVerified"><option value="">Belirtilmedi</option><option value="self">Kendi bilgimle</option>
+              <option value="developer">Yazılımcıya teyit ettirdim</option><option value="test">Testte denedim</option></select></label>
+          <label>İş kaydı (ör. work item no)
+            <input id="bnWorkItem" maxlength="100" placeholder="ör. 12345"></label>
+        </div></details>
+    </div>
     <p class="ed-note" id="edNote" aria-live="polite"></p>
     <div class="ed-foot">
       <button type="button" class="revert" id="edRevert" hidden>Modelin ilk metnine dön</button>
@@ -1355,6 +1421,34 @@
   let openEntryKey = null;
   let answerFromCatalog = false;
 
+  // ---- Tekrar kullanım sayımı ----
+  // Soru sorarken katalogdan gelen cevap "kullanıldı" sayılır. Kullanıcı aynı ekranda "Bu değil, modele sor" der
+  // veya başka bir öneriyi açarsa "not-this", "Yeniden incele"ye basarsa "reask" olur. Yeni soruya geçerse
+  // "kullanıldı" kalır. Sayım hatası ekranı etkilemez.
+  let reuseShow = null;   // { id, month, key }
+  async function recordReuse(scopeId, id) {
+    const key = `${scopeId}|${id}`;
+    if (reuseShow && reuseShow.key !== key) rejectReuse("not-this");   // başka öneriyi açtı: önceki işe yaramadı
+    if (reuseShow?.key === key) return;
+    reuseShow = { key };
+    try {
+      const res = await fetch("/api/catalog/usage", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scopeId, id, kind: "match" }),
+      });
+      const data = await res.json();
+      if (reuseShow?.key === key && data.id) Object.assign(reuseShow, { id: data.id, month: data.month });
+    } catch { /* sayım ekranı etkilemez */ }
+  }
+  function rejectReuse(status) {
+    const show = reuseShow;
+    reuseShow = null;
+    if (!show?.id) return;
+    fetch(`/api/catalog/usage/${encodeURIComponent(show.month)}/${encodeURIComponent(show.id)}/reject`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }),
+    }).catch(() => { /* yok say */ });
+  }
+
   // İhale tipi veya konu değişince açık katalog kaydı kapanır ve liste yeni seçime göre yeniden gelir.
   function onSelectionChange() {
     hideMismatch();
@@ -1590,7 +1684,8 @@
       (e.note ? `<div><strong>Not:</strong> ${escapeHtml(e.note)}</div>` : "") + `</div>` +
       `<p><strong>Soru:</strong> ${escapeHtml(e.question)}</p>` + renderAnswer(e.answer) + renderVersions(e.history);
     document.getElementById("closeEntryBtn").addEventListener("click", closeCatalogEntry);
-    document.getElementById("notThisBtn")?.addEventListener("click", () => ask(true));
+    document.getElementById("notThisBtn")?.addEventListener("click", () => { rejectReuse("not-this"); ask(true); });
+    recordReuse(scopeId, id);
     answerFromCatalog = true;
     openEntryKey = `${scopeId}|${id}`;
     markActiveEntry();
@@ -1605,7 +1700,7 @@
         ? "Bu cevap onaylı ve dayandığı kod değişmedi. Yine de yeniden incelemek isterseniz model çalışır ve token harcanır."
         : "Bu cevabın dayandığı kod değişti. Yeniden inceleyip yeni cevabı onaylamanız önerilir."}</div>
       <button id="reaskBtn" data-model class="${data.upToDate ? "secondary" : ""}">Yeniden incele (model çalışır)</button>`;
-    document.getElementById("reaskBtn").addEventListener("click", () => ask(true));
+    document.getElementById("reaskBtn").addEventListener("click", () => { rejectReuse("reask"); ask(true); });
     updateAskState();   // hak bittiyse modeli çalıştıran düğmeler kapalı gelsin
   }
 
@@ -1766,12 +1861,58 @@
     edNote.textContent = "";
     edArea.innerHTML = renderMarkdown(analyst);
     updateEditorCount();
+    resetBenefitForm(run);
     editDlg.showModal();
     edArea.focus();
     // İmleç metnin sonunda başlasın.
     const range = document.createRange(); range.selectNodeContents(edArea); range.collapse(false);
     const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
     updateToolbarState();
+  }
+
+  // ---- Kazanç beyanı (onay penceresi) ----
+  const bnForm = document.getElementById("bnForm"), bnOther = document.getElementById("bnOther");
+  const BN_LAST = "promena.benefit.last";   // "kimin zamanı" ve "amaç" bir sonraki onayda hazır gelsin
+  function resetBenefitForm(run) {
+    for (const i of bnForm.querySelectorAll("input[type=radio]")) i.checked = false;
+    for (const f of bnForm.querySelectorAll(".bn-q")) f.classList.remove("missing");
+    bnOther.value = ""; bnOther.hidden = true;
+    document.getElementById("bnVerified").value = "";
+    document.getElementById("bnWorkItem").value = "";
+    let last = {};
+    try { last = JSON.parse(localStorage.getItem(BN_LAST) || "{}"); } catch { /* yok say */ }
+    if (last.savedFor) checkRadio("bnFor", last.savedFor);
+    if (last.purpose) checkRadio("bnPurpose", last.purpose);
+    // Onaylayan cevabı düzenlediyse doğruluk "küçük düzeltme" önerilir (değiştirilebilir).
+    if (run.editedAnswer != null) checkRadio("bnAccuracy", "75");
+  }
+  function checkRadio(name, value) {
+    const i = bnForm.querySelector(`input[name="${name}"][value="${value}"]`);
+    if (i) i.checked = true;
+  }
+  const radioValue = (name) => bnForm.querySelector(`input[name="${name}"]:checked`)?.value ?? null;
+  bnForm.addEventListener("change", (ev) => {
+    if (ev.target.name === "bnMinutes") {
+      bnOther.hidden = ev.target.value !== "other";
+      if (!bnOther.hidden) bnOther.focus();
+    }
+    ev.target.closest(".bn-q")?.classList.remove("missing");
+  });
+  // Seçilenleri okur; eksik varsa ilgili soruyu kırmızı yapar ve null döner.
+  function readBenefit() {
+    const minutesChoice = radioValue("bnMinutes");
+    const minutes = minutesChoice === "other" ? Math.round(Number(bnOther.value)) : Number(minutesChoice);
+    const b = { savedMinutes: minutes, savedFor: radioValue("bnFor"), accuracy: Number(radioValue("bnAccuracy")),
+                purpose: radioValue("bnPurpose"), verifiedBy: document.getElementById("bnVerified").value || null,
+                workItem: document.getElementById("bnWorkItem").value.trim() || null };
+    const missing = {
+      minutes: !minutesChoice || !(minutes >= 1 && minutes <= 2400),
+      for: !b.savedFor, accuracy: !b.accuracy, purpose: !b.purpose,
+    };
+    for (const f of bnForm.querySelectorAll(".bn-q")) f.classList.toggle("missing", missing[f.dataset.q]);
+    if (Object.values(missing).some(Boolean)) return null;
+    try { localStorage.setItem(BN_LAST, JSON.stringify({ savedFor: b.savedFor, purpose: b.purpose })); } catch { /* yok say */ }
+    return b;
   }
 
   function closeEditDialog() {
@@ -1828,6 +1969,13 @@
   document.getElementById("edSave").addEventListener("click", async () => {
     if (!edState) return;
     const { run, tech, dirty, approvedBy } = edState;
+    const benefit = readBenefit();
+    if (!benefit) {
+      edNote.className = "ed-note err";
+      edNote.textContent = "Lütfen kırmızı işaretli soruları yanıtlayın (rapordaki kazanç ve doğruluk bunlardan hesaplanır).";
+      bnForm.querySelector(".bn-q.missing")?.scrollIntoView({ block: "center", behavior: "smooth" });
+      return;
+    }
     if (dirty) {
       const text = editorMarkdown();
       if (!text) { edNote.className = "ed-note err"; edNote.textContent = "Cevap boş olamaz."; edArea.focus(); return; }
@@ -1845,7 +1993,7 @@
     edNote.className = "ed-note";
     edNote.textContent = "Kaydediliyor…";
     try {
-      const data = await saveToCatalog(approvedBy);
+      const data = await saveToCatalog(approvedBy, benefit);
       closeEditDialog();
       showSavedDialog(data);
     } catch (err) {
@@ -1874,13 +2022,13 @@
 
   // Kayıtlı sorulara kaydeder (onay penceresinden çağrılır). Başarıda sunucunun cevabını döndürür, hatada fırlatır.
   // Giriş açıksa onaylayan, giriş yapan hesaptır (sunucu da bunu kullanır).
-  async function saveToCatalog(approvedBy) {
+  async function saveToCatalog(approvedBy, benefit) {
     if (!approvedBy) throw new Error("onaylayanın adı gerekli");
     if (!lastAsk) throw new Error("kaydedilecek cevap bulunamadı");
     const res = await fetch("/api/catalog", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...lastAsk, approvedBy }),
+      body: JSON.stringify({ ...lastAsk, approvedBy, benefit }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || res.status);
@@ -2526,6 +2674,7 @@
   async function ask(force) {
     const question = questionEl.value.trim();
     if (!question) return;
+    reuseShow = null;   // önceki katalog cevabı (reddedilmediyse) "kullanıldı" olarak kalır
     if (quotaOut()) { updateAskState(); document.getElementById("quotaNote").scrollIntoView({ behavior: "smooth", block: "center" }); return; }
     // Ctrl+Enter ve "modele sor" düğmeleri için: eksik seçim varsa gönderilmez, ilgili alana gidilir.
     if (!familyEl.value || !scopeEl.value || !selectedMode() || !selectedLength()) {

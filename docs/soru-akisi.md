@@ -471,6 +471,29 @@ Model araç kullanamaz (`maxTurns = 0`); tek istekte son cevabı yazar.
 
 **Onaylı sorular:** Cevap onaylanırken token sayıları kayda eklenir (`usage`: girdi, önbellekten, çıktı, istek, süre); dolar tutarını sunucu kendi fiyatlarıyla hesaplar. Kayıtlı sorular listesinde maliyet rozeti, ayrıntıda token ve maliyet satırı görünür. Bu alan eklenmeden önce onaylanan kayıtlarda yoktur.
 
+**Kazanç ve doğruluk beyanı:** Onay penceresinde dört soru zorunludur ve kayda `benefit` olarak yazılır:
+
+| Alan | Değerler |
+|---|---|
+| `savedMinutes` | Bu bilgiyi programsız öğrenmek ne kadar sürerdi (15 dk · 30 dk · 1 sa · 2 sa · yarım gün · 1 gün · diğer; en fazla 2.400 dk) |
+| `savedFor` | `developer` · `analyst` · `both` |
+| `accuracy` | `100` tam doğru · `75` küçük düzeltme · `50` kısmen |
+| `purpose` | `test` · `analysis` · `support` · `bug` · `info` |
+| `verifiedBy`, `workItem` | İsteğe bağlı: nasıl doğrulandı (`self` · `developer` · `test`), iş kaydı no |
+
+Program ayrıca `editRatio` (onaylarken metnin kelime bazında ne kadar değiştiği, 0–1) ve `approvedByEmail` kaydeder. "Kimin zamanı" ve "amaç" bir sonraki onayda tarayıcı hafızasından hazır gelir; cevap düzenlendiyse doğruluk "küçük düzeltme" önerilir.
+
+**Tekrar kullanım:** Her gösterim `catalog-usage` kapsayıcısına (bölümleme `/month`) yazılır; aynı kişi + kayıt + gün tek kayıttır, kaydı onaylayanın kendi gösterimi sayılmaz.
+
+| Durum | Ne zaman |
+|---|---|
+| `match` / `used` | Soru sorarken katalogdan gelen cevap; kullanıcı modele sormadan devam etti (kazanca eklenir, gösterim anındaki `savedMinutes` saklanır) |
+| `match` / `not-this` | "Bu değil, modele sor" veya başka bir öneriyi açtı (eşleşme yanlış soruya gitti) |
+| `match` / `reask` | "Yeniden incele" (cevaba güvenmedi; kaydın güven oranını düşürür) |
+| `view` | Kayıtlı sorular sayfasından açıp okudu (kazanca eklenmez) |
+
+Kayıtlı sorular ayrıntısında beyan, tekrar kullanım, yeniden incelenme, güven oranı (en az 3 sinyal varsa) ve görüntülenme sayısı görünür.
+
 ---
 
 ## 13. Adım 10 – Onayla ve Kaydet: döngünün kapanması
