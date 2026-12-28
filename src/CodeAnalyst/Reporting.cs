@@ -137,18 +137,17 @@ public sealed class ReportService(CatalogService catalog, CatalogReuseService re
         }
         var questionOf = catalogEntries.ToDictionary(e => $"{e.ScopeId}|{e.Id}", e => e.Question);
 
-        // 2) Tekrar kullanımlar (her kayıt gösterim anındaki kazanç beyanıyla).
+        // 2) Tekrar kullanımlar (her kayıt gösterim anındaki kazanç beyanıyla). Silinmiş sorunun kullanımları sayılmaz:
+        // soru silinince onayları da rapordan çıkar (katalogda yoktur), kullanımları da aynı şekilde çıkar.
         foreach (var month in months)
             foreach (var r in await reuse.ListAsync(month, ct))
             {
+                var key = $"{r.ScopeId}|{r.EntryId}";
+                if (!questionOf.TryGetValue(key, out var question)) continue;
                 var m = byMonth[month];
                 if (r.Kind == ReuseRecord.KindView) { m.Views++; continue; }
-                var key = $"{r.ScopeId}|{r.EntryId}";
                 if (!entries.TryGetValue(key, out var entry))
-                    entries[key] = entry = new ReportEntry
-                    {
-                        ScopeId = r.ScopeId, Id = r.EntryId, Question = questionOf.GetValueOrDefault(key) ?? "(silinmiş kayıt)",
-                    };
+                    entries[key] = entry = new ReportEntry { ScopeId = r.ScopeId, Id = r.EntryId, Question = question };
                 switch (r.Status)
                 {
                     case ReuseRecord.StatusNotThis: m.NotThis++; entry.NotThis++; continue;

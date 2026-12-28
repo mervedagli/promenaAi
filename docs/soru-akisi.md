@@ -514,6 +514,8 @@ Excel'e aktarma noktalı virgüllü CSV (Türkçe Excel'de doğrudan açılır);
 | Soru (`canAsk`) | `POST /api/ask`, `POST /api/docs/ask` (403) | "Sor" yalnızca kayıtlı sorularda arar; bulunamazsa model çalışmaz. "Modele sor" / "Yeniden incele" kapalıdır |
 | Onay (`canApprove`) | `POST /api/catalog`, kayıt ve sürüm silme (403) | Onay formu yerine açıklama; Kayıtlı sorularda silme düğmeleri gizli |
 
+Kayıtlı sorulardan silinen bir sorunun onayları ve tekrar kullanım kayıtları rapora dahil edilmez (kullanım kayıtları silinmez, rapor hazırlanırken atlanır). Silinen soru modele giden "Onaylı analizler" bölümüne ve öneri listesine de girmez.
+
 **Rapor görme** (`canViewReports`) moddan bağımsızdır: Raporlar sayfasını (`GET /api/admin/report`) yalnızca yöneticiler ve tabloda "Rapor" işaretlenenler görür; saat maliyetlerini yalnızca yöneticiler değiştirir.
 
 Yetkiler okunamazsa (Cosmos erişilemezse) soru ve onay istekleri engellenmez, hata loglanır; rapor görme yalnızca yöneticilere kalır. Ekran yetkiyi `GET /api/permissions` ile alır; asıl kontrol sunucudadır.
