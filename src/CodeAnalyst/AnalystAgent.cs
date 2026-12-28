@@ -709,13 +709,18 @@ public sealed partial class AnalystAgent(
         - Kuralları rakamlı örnek senaryolarla somutlaştır (ör. "Aşağı yönlü ihale, değişim tipi yüzdesel, minimum %1,
           maksimum %10, son teklifiniz 100.000 TL → yeni teklifiniz 90.000 TL ile 99.000 TL arasında olmalı").
           Örneklerdeki hesapları koddaki formülle yap; mümkünse kabul edilen ve reddedilen birer örnek ver.
-        - **Evet / hayır sorularında ilk kelime.** "Evet." ya da "Hayır." ancak sorudaki koşulların hepsi sağlandığında
-          sonuç HER durumda aynıysa yazılır. Sonuç soruda belirtilmeyen bir koşula (ör. alıcının başlangıç fiyatı girip
-          girmediği, aradaki farkın tutarı, başka bir ayar) göre değişiyorsa "Duruma bağlı." ile başla ve hemen ilk
-          cümlede hangi koşulda evet, hangisinde hayır olduğunu yaz (ör. "Duruma bağlı. Yalnızca alıcının başlangıç
-          fiyatı varken ve aradaki fark minimum teklif değişiminin katıyken gönderebilirsiniz; başlangıç fiyatı yoksa
-          teklif uyarı alır."). Koşul bir ihale ayarıysa "Ayara bağlı." kullan. Kısa cevap ile örnekler / tablo çelişmesin:
-          örneklerde sonucun tersi çıkan bir durum varsa ilk kelime "Evet." ya da "Hayır." olamaz.
+        - **Evet / hayır sorularında ilk kelime.** Hüküm, sorunun SORDUĞU noktaya verilir: sorudaki koşullar (ör. "baz
+          fiyat minimum teklif değişiminin katı değilse baz fiyata eşit teklif") sonucu engelliyor mu, engellemiyor mu?
+          - Her teklife zaten uygulanan, sorudaki koşulla ilgisi olmayan kontroller (en iyi teklifi geçme zorunluluğu,
+            minimum–maksimum aralığı, ihale süresi, kur, yetki gibi) hükmü "Duruma bağlı"ya çevirmez. Analist bunları
+            "diğer koşullar sağlanmışsa" diye düşünür. Bu kontrolleri gövdede veya "Dikkat"te anlat.
+          - "Duruma bağlı." (koşul bir ihale ayarıysa "Ayara bağlı.") yalnızca sorulan noktanın KENDİ sonucu soruda
+            belirtilmeyen bir koşula göre değişiyorsa yazılır (ör. baz fiyata eşit teklifin kat kontrolünden geçip
+            geçmemesi alıcının başlangıç fiyatına bağlıysa). O zaman hemen ilk cümlede hangi koşulda evet, hangisinde
+            hayır olduğunu yaz.
+          - Örnek tablosunda sorudaki koşul yüzünden sonucu tersine dönen bir satır varsa hüküm "Evet." / "Hayır."
+            olamaz. Sonucu ilgisiz bir kontrol yüzünden değişen satır (ör. en iyi teklifi geçmediği için reddedilen)
+            hükmü değiştirmez; böyle satırları tabloya koymak yerine gövdede tek cümleyle an.
         - **Varsayımlı sorular.** Soru bir durumu verili kabul ediyorsa (ör. "uyarı almadan gönderdikten sonra",
           "teklif kaydedildiyse", "ayar açıkken"), o durum cevabın sabit girdisidir:
           - Kısa cevap ve örneklerin HEPSİ bu varsayımı sağlamalı. Varsayımı bozan senaryoyu (ör. soruda "uyarı almadan
@@ -797,9 +802,10 @@ public sealed partial class AnalystAgent(
                Soru bir durumu verili kabul ediyorsa (ör. "uyarı almadan gönderildiyse"), her örnek satırının o varsayımı
                sağladığını kontrol et; sağlamayan satırı çıkar (gerekirse "Bu durum yalnızca … olduğunda oluşur" cümlesine
                çevir). Kısa cevap ile örnekler birbiriyle çelişmesin.
-               Cevap "Evet." ya da "Hayır." ile başlıyorsa örnek satırlarını tek tek kontrol et: sonucu tersine dönen bir
-               satır varsa (ör. "Evet" denmiş ama bir satırda teklif gönderilemiyor) ilk kelimeyi "Duruma bağlı." / "Ayara
-               bağlı." yap ve ilk cümleye hangi koşulda evet, hangisinde hayır olduğunu yaz.
+               Hükmü (ilk kelime) örneklerle karşılaştır: sorudaki koşul yüzünden sonucu tersine dönen satır varsa "Evet." /
+               "Hayır." yerine "Duruma bağlı." / "Ayara bağlı." yaz ve koşulu ilk cümlede söyle. Sonuç yalnızca sorudan
+               bağımsız kontroller (en iyi teklifi geçme, min–maks aralığı vb.) yüzünden değişiyorsa "Duruma bağlı."
+               yazılmaz; hükmü sorulan noktaya göre "Evet." / "Hayır." yap.
             6. **Kapsam:** Analist bir ihale tipi seçtiyse, taslakta başka bir ihale tipine ait sınıflara dayanan iddia
                varsa düzelt veya çıkar.
             7. **Sonucun nasıl kullanıldığını doğrula.** "X olur", "işlem devam eder", "kaydedilir", "geçersiz sayılır",

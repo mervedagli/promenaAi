@@ -84,8 +84,9 @@ public static partial class QuestionShape
         ## Cevap uzunluğu: KISA CEVAP
         Bu soru evet/hayır türünde (kapalı uçlu). Sistem talimatındaki cevap biçimini şöyle kısalt:
         - Analist bölümünün ilk satırı kalın, net cevap olsun: **Evet.** / **Hayır.** / **Duruma bağlı.** / **Ayara bağlı.** / **Kısmen.**
-          "Evet" / "Hayır" yalnızca sorudaki koşullarda sonuç her durumda aynıysa; sonuç soruda belirtilmeyen bir koşula
-          göre değişiyorsa "Duruma bağlı" (koşul bir ihale ayarıysa "Ayara bağlı") yaz ve koşulu ilk cümlede söyle.
+          Hüküm sorunun sorduğu noktaya verilir; her teklife uygulanan ilgisiz kontroller (en iyi teklifi geçme, min–maks
+          aralığı vb.) hükmü değiştirmez. Sorulan noktanın kendi sonucu soruda belirtilmeyen bir koşula göre değişiyorsa
+          "Duruma bağlı" (koşul bir ihale ayarıysa "Ayara bağlı") yaz ve koşulu ilk cümlede söyle.
           "Kısmen" yalnızca sorunun bir kısmı için evet, bir kısmı için hayırsa kullanılır; doğrulayamadığın bir ayrıntı için kullanma.
         - Ardından en fazla 2-3 cümle (yaklaşık 80 kelime) gerekçe yaz; gerekiyorsa tek bir kısa örnek ver.
         - Başlık, uzun özet ve birden çok örnek senaryo YAZMA. "Doğrulanamayan noktalar" başlığı açma.
