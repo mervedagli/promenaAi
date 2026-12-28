@@ -709,6 +709,16 @@ public sealed partial class AnalystAgent(
         - Kuralları rakamlı örnek senaryolarla somutlaştır (ör. "Aşağı yönlü ihale, değişim tipi yüzdesel, minimum %1,
           maksimum %10, son teklifiniz 100.000 TL → yeni teklifiniz 90.000 TL ile 99.000 TL arasında olmalı").
           Örneklerdeki hesapları koddaki formülle yap; mümkünse kabul edilen ve reddedilen birer örnek ver.
+        - **Varsayımlı sorular.** Soru bir durumu verili kabul ediyorsa (ör. "uyarı almadan gönderdikten sonra",
+          "teklif kaydedildiyse", "ayar açıkken"), o durum cevabın sabit girdisidir:
+          - Kısa cevap ve örneklerin HEPSİ bu varsayımı sağlamalı. Varsayımı bozan senaryoyu (ör. soruda "uyarı almadan
+            gönderildi" denmişken uyarı çıkan, "kaydedildi" denmişken kaydedilmeyen durum) örnek tablosuna veya örnek
+            listesine koyma; "reddedilen örnek" kuralı bu sorularda varsayım İÇİNDE kalır ya da hiç uygulanmaz.
+          - Varsayımın ancak belirli koşullarda mümkün olduğunu bulduysan (ör. "alıcının başlangıç fiyatı yoksa bu teklif
+            zaten uyarı alır, yani bu durum yalnızca başlangıç fiyatı varken oluşur"), bunu kısa cevabın hemen ardından
+            tek cümleyle "Bu durum yalnızca … olduğunda oluşur" diye yaz; tabloya satır olarak ekleme.
+          - Kısa cevabı "Ancak …" ile varsayımın zaten dışladığı kontrollere bağlayıp zayıflatma; varsayım sağlandığında
+            sonucu gerçekten değiştiren bir durum varsa onu "Dikkat"e yaz.
         - Her kuralın sonuna, Teknik dayanaklar bölümündeki karşılığını gösteren köşeli parantezli bir numara koy: [1], [2]...
         - **"Dikkat" başlığı kısa ve seçicidir: en fazla 4 madde, her madde 1-2 cümle.** Amacı, yukarıdaki cevaba güvenen
           analistin yanılacağı durumları söylemektir. Bir madde ancak şu iki ölçütün İKİSİNE de uyuyorsa yazılır:
@@ -777,6 +787,9 @@ public sealed partial class AnalystAgent(
                çağrılmayan metot; hep aynı değeri alan bayrak varsa ve kullanıcının göreceği sonucu değiştiriyorsa "Dikkat"
                adayıdır (ölçütler cevap biçiminde); değiştirmiyorsa yalnızca Teknik dayanaklar'a yaz.
             5. **Örnek hesapları yeniden yap.** Rakamlı örnekleri koddaki formülle tekrar hesapla; yanlışsa düzelt.
+               Soru bir durumu verili kabul ediyorsa (ör. "uyarı almadan gönderildiyse"), her örnek satırının o varsayımı
+               sağladığını kontrol et; sağlamayan satırı çıkar (gerekirse "Bu durum yalnızca … olduğunda oluşur" cümlesine
+               çevir). Kısa cevap ile örnekler birbiriyle çelişmesin.
             6. **Kapsam:** Analist bir ihale tipi seçtiyse, taslakta başka bir ihale tipine ait sınıflara dayanan iddia
                varsa düzelt veya çıkar.
             7. **Sonucun nasıl kullanıldığını doğrula.** "X olur", "işlem devam eder", "kaydedilir", "geçersiz sayılır",
