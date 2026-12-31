@@ -39,13 +39,25 @@ public sealed partial class AnalystAgent
             if (!string.IsNullOrEmpty(shared)) content.Add(InputText(shared));
             content.Add(InputText("## Soru\n" + question));
             Input.Add(new JsonObject { ["role"] = "user", ["content"] = content });
-            CacheKey = "promena-" + (scope.Scope?.Id ?? "genel") + "-" + scope.TopicKey;
+            CacheKey = PromptCacheKey(scope);
         }
 
         public void AddUserText(string text) =>
             Input.Add(new JsonObject { ["role"] = "user", ["content"] = new JsonArray(InputText(text)) });
 
         private static JsonObject InputText(string text) => new() { ["type"] = "input_text", ["text"] = text };
+    }
+
+    /// <summary>
+    /// prompt_cache_key en fazla 64 karakter olabilir. Kısa anahtar okunur haliyle kalır; uzunsa (ör. üç konu seçilince)
+    /// aynı seçim için hep aynı olan kısa bir özetle değiştirilir, böylece önbellek yine tutar.
+    /// </summary>
+    internal static string PromptCacheKey(AnalysisScope scope)
+    {
+        var key = "promena-" + (scope.Scope?.Id ?? "genel") + "-" + scope.TopicKey;
+        if (key.Length <= 64) return key;
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key)))[..24].ToLowerInvariant();
+        return "promena-" + hash;
     }
 
     private async Task<LoopResult> RunGptLoopAsync(
